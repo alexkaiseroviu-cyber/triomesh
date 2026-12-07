@@ -15,7 +15,7 @@ const STORAGE_KEY = 'triomesh.project.v1';
 function isEditableMesh(value: unknown): value is EditableMesh {
   try { validateMesh(value as EditableMesh); return true; } catch { return false; }
 }
-const initialObjects: Primitive[] = [{ id: 1, name: 'Cube', kind: 'box', visible: true, color: '#8b9aaa', position: [0, 0.76, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }];
+const initialObjects: Primitive[] = [{ id: 1, name: 'Cube', kind: 'box', visible: true, color: '#A0A0A2', position: [0, 0.76, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }];
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 function isVector3(value: unknown): value is Vector3Tuple {
@@ -69,7 +69,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
 
   useEffect(() => {
     if (!host.current) return;
-    const scene = new THREE.Scene(); scene.background = new THREE.Color('#171d25');
+    const scene = new THREE.Scene(); scene.background = new THREE.Color('#000000');
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100); camera.position.set(5, 4, 7);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true;
@@ -77,10 +77,10 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.target.set(0, 0.6, 0);
     scene.add(new THREE.HemisphereLight(0xcbd8ea, 0x343b45, 2));
     const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(4, 8, 5); key.castShadow = true; scene.add(key);
-    const grid = new THREE.GridHelper(20, 40, '#46515f', '#2b333e'); (grid.material as THREE.Material).transparent = true; (grid.material as THREE.Material).opacity = 0.72; scene.add(grid);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.18 }));
+    const grid = new THREE.GridHelper(20, 40, '#3E4044', '#3D3D3D'); (grid.material as THREE.Material).transparent = true; (grid.material as THREE.Material).opacity = 0.72; scene.add(grid);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#3E4044', roughness: 1, metalness: 0 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.015; floor.receiveShadow = true; scene.add(floor);
-    const axes = new THREE.AxesHelper(1.5); axes.position.set(-4.7, 0.01, -4.7); scene.add(axes);
+    const axes = new THREE.AxesHelper(1.5); (axes.material as THREE.Material[]).forEach((material, index) => { (material as THREE.LineBasicMaterial).color.set(['#CE7474', '#74BC66', '#4678B7'][index]); }); axes.position.set(-4.7, 0.01, -4.7); scene.add(axes);
     const meshes = new Map<number, THREE.Mesh>();
     let faceOutline: THREE.Line | null = null;
     const gizmo = new TransformControls(camera, renderer.domElement);
@@ -145,7 +145,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       mesh.visible = object.visible;
       mesh.position.set(...object.position); mesh.rotation.set(...object.rotation); mesh.scale.set(...object.scale);
       const material = mesh.material as THREE.MeshStandardMaterial;
-      material.color.set(object.color); material.emissive.set(object.id === selectedId && !editMode ? '#173a5d' : '#000000'); material.emissiveIntensity = object.id === selectedId && !editMode ? 0.32 : 0;
+      material.color.set(object.color); material.emissive.set(object.id === selectedId && !editMode ? '#3A101B' : '#000000'); material.emissiveIntensity = object.id === selectedId && !editMode ? 0.18 : 0;
     });
     if (current.faceOutline) { current.scene.remove(current.faceOutline); current.faceOutline.geometry.dispose(); (current.faceOutline.material as THREE.Material).dispose(); current.faceOutline = null; }
     const activeObject = objects.find(object => object.id === selectedId);
@@ -154,7 +154,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       const face = activeObject.mesh.faces[selectedFace];
       const points = face.map(index => new THREE.Vector3(...activeObject.mesh!.vertices[index]));
       points.push(points[0].clone());
-      current.faceOutline = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#e6c15a', depthTest: false }));
+      current.faceOutline = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#E7395E', depthTest: false }));
       current.faceOutline.position.copy(activeMesh.position); current.faceOutline.rotation.copy(activeMesh.rotation); current.faceOutline.scale.copy(activeMesh.scale);
       current.faceOutline.renderOrder = 5; current.scene.add(current.faceOutline);
     }
