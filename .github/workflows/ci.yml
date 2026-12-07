@@ -39,6 +39,10 @@ jobs:
       - run: npm install
       - name: Read Expo agent CLI commands
         run: npx --yes @expo/agent-cli@latest --help
+      - name: Verify Expo SDK dependencies
+        run: npx expo install --check
+      - name: Run Expo Doctor
+        run: npx --yes expo-doctor
       - name: Typecheck Expo app
         run: npx --yes @expo/agent-cli@latest typecheck
       - name: Export iOS bundle
