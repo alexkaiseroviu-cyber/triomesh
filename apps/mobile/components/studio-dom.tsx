@@ -1,7 +1,7 @@
 "use dom";
 
-import "../../src/styles.css";
-import App from "../../src/App";
+import "../../../src/styles.css";
+import App from "../../../src/App";
 
 export default function StudioDOM({
   compact,
