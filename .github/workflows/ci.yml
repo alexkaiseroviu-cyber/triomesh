@@ -25,3 +25,21 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+
+  expo-mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Read Expo agent CLI commands
+        run: npx --yes @expo/agent-cli@latest --help
+      - name: Typecheck Expo app
+        run: npx --yes @expo/agent-cli@latest typecheck
+      - name: Export iOS and Android bundles
+        run: npx --yes @expo/agent-cli@latest export --platform all
