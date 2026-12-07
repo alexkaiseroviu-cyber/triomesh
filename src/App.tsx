@@ -77,7 +77,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.target.set(0, 0.6, 0);
     scene.add(new THREE.HemisphereLight(0xcbd8ea, 0x343b45, 2));
     const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(4, 8, 5); key.castShadow = true; scene.add(key);
-    const grid = new THREE.GridHelper(20, 40, '#3E4044', '#3D3D3D'); (grid.material as THREE.Material).transparent = true; (grid.material as THREE.Material).opacity = 0.72; scene.add(grid);
+    const grid = new THREE.GridHelper(20, 40, '#3E4044', '#3E4044'); (grid.material as THREE.Material).transparent = true; (grid.material as THREE.Material).opacity = 0.72; scene.add(grid);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#3E4044', roughness: 1, metalness: 0 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.015; floor.receiveShadow = true; scene.add(floor);
     const axes = new THREE.AxesHelper(1.5); (axes.material as THREE.Material[]).forEach((material, index) => { (material as THREE.LineBasicMaterial).color.set(['#CE7474', '#74BC66', '#4678B7'][index]); }); axes.position.set(-4.7, 0.01, -4.7); scene.add(axes);
@@ -147,7 +147,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       mesh.visible = object.visible;
       mesh.position.set(...object.position); mesh.rotation.set(...object.rotation); mesh.scale.set(...object.scale);
       const material = mesh.material as THREE.MeshStandardMaterial;
-      material.color.set(object.color); material.emissive.set(object.id === selectedId && !editMode ? '#3A101B' : '#000000'); material.emissiveIntensity = object.id === selectedId && !editMode ? 0.18 : 0;
+      material.color.set(object.color); material.emissive.set(object.id === selectedId && !editMode ? '#E7395E' : '#000000'); material.emissiveIntensity = object.id === selectedId && !editMode ? 0.18 : 0;
     });
     if (current.faceOutline) { current.scene.remove(current.faceOutline); current.faceOutline.geometry.dispose(); (current.faceOutline.material as THREE.Material).dispose(); current.faceOutline = null; }
     if (current.selectionOutline) { current.scene.remove(current.selectionOutline); current.selectionOutline.geometry.dispose(); (current.selectionOutline.material as THREE.Material).dispose(); current.selectionOutline = null; }
@@ -218,7 +218,7 @@ export default function App() {
     const id = Math.max(0, ...objects.map(object => object.id)) + 1;
     const baseName = kind === 'box' ? 'Cube' : kind === 'sphere' ? 'Sphere' : 'Cone';
     const name = objects.some(object => object.name === baseName) ? baseName + '.' + String(id).padStart(3, '0') : baseName;
-    const next = [...objects, { id, name, kind, visible: true, color: '#8b9aaa', position: [0, 0.76, 0] as Vector3Tuple, rotation: [0, 0, 0] as Vector3Tuple, scale: [1, 1, 1] as Vector3Tuple }];
+    const next = [...objects, { id, name, kind, visible: true, color: '#A0A0A2', position: [0, 0.76, 0] as Vector3Tuple, rotation: [0, 0, 0] as Vector3Tuple, scale: [1, 1, 1] as Vector3Tuple }];
     applyObjects(next, id);
   };
   const updateObject = (id: number, patch: Partial<Primitive>) => {
