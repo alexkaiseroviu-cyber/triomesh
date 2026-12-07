@@ -48,3 +48,7 @@
 button:focus-visible,input:focus-visible{outline:2px solid #8B5CF6;outline-offset:2px}
 
 .color-input{background:linear-gradient(90deg,#CC340B 0%,#F50ABF 100%);border-color:#3D3D3D}
+
+.share-button:active,.mobile-nav .mobile-add:active,.rail-tool.active:active{background:#7259C1;color:#FFFFFF}
+.share-button:hover,.mobile-nav .mobile-add:hover,.rail-tool.active:hover{background:#C39FFF;color:#18181A}
+.object-row.selected:hover,.viewport-action.active:hover{background:#C39FFF;color:#18181A}
