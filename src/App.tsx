@@ -14,13 +14,32 @@ const STORAGE_KEY = 'triomesh.project.v1';
 const initialObjects: Primitive[] = [{ id: 1, name: 'Cube', kind: 'box', visible: true, color: '#8b9aaa', position: [0, 0.76, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }];
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
+function isVector3(value: unknown): value is Vector3Tuple {
+  return Array.isArray(value) && value.length === 3 && value.every(item => typeof item === 'number' && Number.isFinite(item));
+}
+function isPrimitive(value: unknown): value is Primitive {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return Number.isSafeInteger(item.id) && typeof item.name === 'string' && item.name.length > 0 &&
+    (item.kind === 'box' || item.kind === 'sphere' || item.kind === 'cone') &&
+    typeof item.visible === 'boolean' && typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color) &&
+    isVector3(item.position) && isVector3(item.rotation) && isVector3(item.scale);
+}
+function isProject(value: unknown): value is Project {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  if (item.schemaVersion !== 1 || typeof item.name !== 'string' || !Array.isArray(item.objects) ||
+      !item.objects.every(isPrimitive)) return false;
+  const ids = item.objects.map(object => object.id);
+  return new Set(ids).size === ids.length &&
+    (item.objects.length === 0 || (Number.isSafeInteger(item.selectedId) && ids.includes(item.selectedId as number)));
+}
 function readProject(): Project | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Project;
-    if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.objects)) return null;
-    return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    return isProject(parsed) ? parsed : null;
   } catch { return null; }
 }
 
@@ -155,8 +174,13 @@ export default function App() {
     const next = [...objects, { id, name, kind, visible: true, color: '#8b9aaa', position: [0, 0.76, 0] as Vector3Tuple, rotation: [0, 0, 0] as Vector3Tuple, scale: [1, 1, 1] as Vector3Tuple }];
     applyObjects(next, id);
   };
+  const updateObject = (id: number, patch: Partial<Primitive>) => {
+    if (!objects.some(object => object.id === id)) return;
+    recordHistory();
+    setObjects(items => items.map(object => object.id === id ? { ...object, ...patch } : object));
+  };
   const updateSelected = (patch: Partial<Primitive>) => {
-    recordHistory(); setObjects(items => items.map(object => object.id === selectedId ? { ...object, ...patch } : object));
+    if (selected) updateObject(selected.id, patch);
   };
   const updateVector = (key: 'position' | 'rotation' | 'scale', axis: number, value: number) => {
     if (!selected || !Number.isFinite(value)) return;
@@ -214,9 +238,13 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as Project;
-        if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.objects) || !parsed.objects.every(object => Number.isFinite(object.id) && Array.isArray(object.position) && Array.isArray(object.rotation) && Array.isArray(object.scale))) throw new Error('Invalid project');
-        recordHistory(); applyObjects(parsed.objects, parsed.selectedId); setProject(current => ({ ...current, name: parsed.name || 'Imported Project' }));
+        const parsed: unknown = JSON.parse(String(reader.result));
+        if (!isProject(parsed)) throw new Error('Invalid project');
+        recordHistory();
+        const nextSelected = parsed.objects.some(object => object.id === parsed.selectedId)
+          ? parsed.selectedId : (parsed.objects[0]?.id ?? 0);
+        applyObjects(parsed.objects, nextSelected);
+        setProject(current => ({ ...current, name: parsed.name || 'Imported Project' }));
       } catch { setSaveState('Import failed — invalid project file'); }
     };
     reader.readAsText(file);
@@ -242,7 +270,7 @@ export default function App() {
         {[{name:'Select',icon:MousePointer2},{name:'Move',icon:Move3D},{name:'Rotate',icon:Rotate3D},{name:'Scale',icon:Maximize2},{name:'Hand',icon:Hand}].map(({name,icon:Icon})=><button key={name} className={tool===name?'rail-tool active':'rail-tool'} onClick={()=>setTool(name)} title={name}><Icon size={18}/></button>)}
         <div className="rail-separator"/><button className="rail-tool" title="Snap (coming next)"><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Settings"><Settings2 size={18}/></button>
       </aside>
-      {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><div className="outliner-search"><Search size={13}/><span>Search objects</span><kbd>/</kbd></div><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>setSelectedId(object.id)}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateSelected({visible:!object.visible});setSelectedId(object.id);}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
+      {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><div className="outliner-search"><Search size={13}/><span>Search objects</span><kbd>/</kbd></div><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>setSelectedId(object.id)}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateObject(object.id,{visible:!object.visible});}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
       <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span><ChevronDown size={12}/></div><div className="viewport-actions"><button className="viewport-action active"><Square size={14}/></button><button className="viewport-action"><Grid3X3 size={14}/></button><button className="viewport-action"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform}/><div className="viewport-status"><span>OBJECT MODE</span><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
       {showInspector && <aside className="inspector panel"><div className="inspector-tabs"><button className="inspector-tab active"><SlidersHorizontal size={14}/> Properties</button><button className="inspector-tab" title="Modifier stack is not implemented yet"><Layers3 size={14}/> Modifiers</button></div><div className="inspector-content">
         <div className="selected-object"><div className="selected-object-icon"><Cuboid size={18}/></div><div><strong>{selected?.name ?? 'No object'}</strong><span>Mesh Object</span></div><button className="small-icon" onClick={()=>{if(!selected)return;recordHistory();applyObjects(objects.filter(object=>object.id!==selected.id),objects.find(object=>object.id!==selected.id)?.id ?? 0);}} title="Delete selected object"><Menu size={15}/></button></div>
