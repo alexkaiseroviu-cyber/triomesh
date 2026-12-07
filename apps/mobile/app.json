@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "TRIOMESH",
+    "slug": "triomesh",
+    "scheme": "triomesh",
+    "version": "0.1.0",
+    "orientation": "landscape",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.triomesh.studio"
+    },
+    "android": {
+      "package": "com.triomesh.studio",
+      "softwareKeyboardLayoutMode": "pan"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "domComponents": true
+    },
+    "extra": {}
+  }
+}
