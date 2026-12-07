@@ -43,8 +43,8 @@ function readProject(): Project | null {
   } catch { return null; }
 }
 
-function Viewport({ objects, onSelect, selectedId, tool, onTransform, onTransformStart, onTransformEnd }: {
-  objects: Primitive[]; onSelect: (id: number) => void; selectedId: number; tool: string;
+function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransform, onTransformStart, onTransformEnd }: {
+  objects: Primitive[]; onSelect: (id: number) => void; selectedId: number; tool: string; snapEnabled: boolean;
   onTransform: (id: number, position: Vector3Tuple, rotation: Vector3Tuple, scale: Vector3Tuple) => void;
   onTransformStart: () => void; onTransformEnd: () => void;
 }) {
@@ -132,8 +132,11 @@ function Viewport({ objects, onSelect, selectedId, tool, onTransform, onTransfor
       current.gizmo.attach(selectedMesh);
       current.gizmo.setMode(tool === 'Move' ? 'translate' : tool === 'Rotate' ? 'rotate' : 'scale');
       current.gizmo.setSpace('world');
+      current.gizmo.setTranslationSnap(snapEnabled ? 0.25 : null);
+      current.gizmo.setRotationSnap(snapEnabled ? Math.PI / 12 : null);
+      current.gizmo.setScaleSnap(snapEnabled ? 0.1 : null);
     } else current.gizmo.detach();
-  }, [objects, selectedId, tool]);
+  }, [objects, selectedId, tool, snapEnabled]);
 
   return <div className="viewport-canvas" ref={host}>
     <div className="viewport-label"><span className="live-dot" /> PERSPECTIVE <span className="label-divider" /> USER ORTHOGRAPHIC</div>
@@ -147,6 +150,7 @@ export default function App() {
   const [objects, setObjects] = useState<Primitive[]>(project.objects);
   const [selectedId, setSelectedId] = useState(project.selectedId);
   const [tool, setTool] = useState('Select');
+  const [snapEnabled, setSnapEnabled] = useState(false);
   const [workspace, setWorkspace] = useState('Modeling');
   const [showOutliner, setShowOutliner] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
@@ -219,7 +223,8 @@ export default function App() {
   const exportProject = () => {
     const payload = { schemaVersion: 1, name: project.name, objects, selectedId };
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'triomesh-project.json'; anchor.click(); URL.revokeObjectURL(url);
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'triomesh-project.json'; anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -228,10 +233,16 @@ export default function App() {
       if (event.key === 'g' && !(event.target instanceof HTMLInputElement)) setTool('Move');
       if (event.key === 'r' && !(event.target instanceof HTMLInputElement)) setTool('Rotate');
       if (event.key === 's' && !(event.target instanceof HTMLInputElement)) setTool('Scale');
+      if ((event.key === 'Delete' || event.key === 'Backspace') && !(event.target instanceof HTMLInputElement) && selected) {
+        event.preventDefault();
+        recordHistory();
+        const remaining = objects.filter(object => object.id !== selected.id);
+        applyObjects(remaining, remaining[0]?.id ?? 0);
+      }
       if (event.key === 'Escape') setTool('Select');
     };
     window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
+  }, [undo, redo, selected, objects, recordHistory, applyObjects]);
 
   const importProject = (file?: File) => {
     if (!file) return;
@@ -268,10 +279,10 @@ export default function App() {
     <section className="work-area">
       <aside className="tool-rail">
         {[{name:'Select',icon:MousePointer2},{name:'Move',icon:Move3D},{name:'Rotate',icon:Rotate3D},{name:'Scale',icon:Maximize2},{name:'Hand',icon:Hand}].map(({name,icon:Icon})=><button key={name} className={tool===name?'rail-tool active':'rail-tool'} onClick={()=>setTool(name)} title={name}><Icon size={18}/></button>)}
-        <div className="rail-separator"/><button className="rail-tool" title="Snap (coming next)"><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Settings"><Settings2 size={18}/></button>
+        <div className="rail-separator"/><button className={snapEnabled?'rail-tool active':'rail-tool'} title={snapEnabled?'Disable transform snapping':'Enable transform snapping'} aria-pressed={snapEnabled} onClick={()=>setSnapEnabled(value=>!value)}><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Settings"><Settings2 size={18}/></button>
       </aside>
       {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><div className="outliner-search"><Search size={13}/><span>Search objects</span><kbd>/</kbd></div><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>setSelectedId(object.id)}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateObject(object.id,{visible:!object.visible});}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
-      <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span><ChevronDown size={12}/></div><div className="viewport-actions"><button className="viewport-action active"><Square size={14}/></button><button className="viewport-action"><Grid3X3 size={14}/></button><button className="viewport-action"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform}/><div className="viewport-status"><span>OBJECT MODE</span><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
+      <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span><ChevronDown size={12}/></div><div className="viewport-actions"><button className="viewport-action active"><Square size={14}/></button><button className="viewport-action"><Grid3X3 size={14}/></button><button className="viewport-action"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} snapEnabled={snapEnabled} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform}/><div className="viewport-status"><span>OBJECT MODE</span><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
       {showInspector && <aside className="inspector panel"><div className="inspector-tabs"><button className="inspector-tab active"><SlidersHorizontal size={14}/> Properties</button><button className="inspector-tab" title="Modifier stack is not implemented yet"><Layers3 size={14}/> Modifiers</button></div><div className="inspector-content">
         <div className="selected-object"><div className="selected-object-icon"><Cuboid size={18}/></div><div><strong>{selected?.name ?? 'No object'}</strong><span>Mesh Object</span></div><button className="small-icon" onClick={()=>{if(!selected)return;recordHistory();applyObjects(objects.filter(object=>object.id!==selected.id),objects.find(object=>object.id!==selected.id)?.id ?? 0);}} title="Delete selected object"><Menu size={15}/></button></div>
         {selected && <><section className="property-section"><div className="section-title"><ChevronDown size={13}/> TRANSFORM</div>
