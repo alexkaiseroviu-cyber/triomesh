@@ -127,6 +127,10 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       const material = mesh.material as THREE.MeshStandardMaterial;
       material.color.set(object.color); material.emissive.set(object.id === selectedId ? '#173a5d' : '#000000'); material.emissiveIntensity = object.id === selectedId ? 0.32 : 0;
     });
+  }, [objects, selectedId]);
+
+  useEffect(() => {
+    const current = runtime.current; if (!current) return;
     const selectedMesh = current.meshes.get(selectedId);
     if (selectedMesh && tool !== 'Select' && tool !== 'Hand') {
       current.gizmo.attach(selectedMesh);
@@ -136,7 +140,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       current.gizmo.setRotationSnap(snapEnabled ? Math.PI / 12 : null);
       current.gizmo.setScaleSnap(snapEnabled ? 0.1 : null);
     } else current.gizmo.detach();
-  }, [objects, selectedId, tool, snapEnabled]);
+  }, [selectedId, tool, snapEnabled]);
 
   return <div className="viewport-canvas" ref={host}>
     <div className="viewport-label"><span className="live-dot" /> PERSPECTIVE <span className="label-divider" /> USER ORTHOGRAPHIC</div>
