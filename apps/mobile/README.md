@@ -15,13 +15,22 @@ Native migration order:
 
 The DOM bridge is intentionally isolated to `components/studio-dom.tsx`. Native navigation and future native screens live under `app/`.
 
-## Run
+## Run in Expo Go
 
-From this directory:
+The project is configured to target Expo Go explicitly and use a tunnel, so the phone does not need to be on the same local network as the development host.
+
+From the repository root:
 
 ```sh
 npm install
-npx expo start
+npm run expo:go
 ```
 
-Use Expo Go first. Custom development builds are deferred unless a required native capability is unavailable in Expo Go.
+Or from this directory:
+
+```sh
+npm install
+npm run start:go
+```
+
+Open the generated QR code with the Expo Go app. The development server must remain running while the app is in use. Expo Go compatibility is supported by the SDK 56+ DOM component runtime used here; a successful CI export alone is not a live device launch test. Custom development builds are deferred unless a required native capability is unavailable in Expo Go.
