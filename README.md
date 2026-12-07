@@ -17,7 +17,7 @@ The repository currently contains the first interactive studio shell:
 
 ## Expo mobile application
 
-An Expo iOS/Android app is being developed in `apps/mobile`. The current milestone mounts the existing Three.js studio through an Expo DOM component as an incremental bridge; native project browsing, native inspector controls, and a native GPU viewport remain planned and must be validated on devices. See [`apps/mobile/README.md`](apps/mobile/README.md) and [`migration-progress.md`](migration-progress.md).
+An Expo iOS/Android app is being developed in `apps/mobile`. The current milestone mounts the existing Three.js studio through an Expo DOM component as an incremental bridge. It is configured for Expo Go; launch the tunnel-backed server with `npm run expo:go` from the repository root, then scan its QR code in Expo Go. Native project browsing, native inspector controls, and a native GPU viewport remain planned and must be validated on devices. See [`apps/mobile/README.md`](apps/mobile/README.md) and [`migration-progress.md`](migration-progress.md).
 
 ## Development
 
