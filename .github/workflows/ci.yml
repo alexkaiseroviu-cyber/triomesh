@@ -40,6 +40,8 @@ jobs:
       - name: Read Expo agent CLI commands
         run: npx --yes @expo/agent-cli@latest --help
       - name: Typecheck Expo app
-        run: npx --yes @expo/agent-cli@latest typecheck
+        run: npx tsc --noEmit
       - name: Export iOS and Android bundles
-        run: npx --yes @expo/agent-cli@latest export --platform all
+        run: npx --yes @expo/agent-cli@latest export --platform ios
+      - name: Export Android bundle
+        run: npx --yes @expo/agent-cli@latest export --platform android
