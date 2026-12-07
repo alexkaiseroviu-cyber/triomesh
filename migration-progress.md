@@ -18,7 +18,7 @@ Keep the existing Vite/React/Three.js desktop and web application intact. Add a 
 
 - iOS and Android supported from the same Expo app.
 - Phone layout is viewport-first; tablet can expose more persistent panels.
-- Keep TRIOMESH Graphite Studio tokens: #090A0C, #111317, #191D22, #232830, #303640; text #F4F5F6 / #B8C0CA; champagne #D6BD8A reserved for brand and focus.
+- Use the approved TRIOMESH palette: chrome #A1A1A9 / #888890 / #94949C; panels #18181A; controls #3F4045; viewport #000000 with floor #3E4044; interaction accent #8B5CF6 / #C39FFF / #7259C1; text #FFFFFF / #D2D3D8 / #A0A0A2 / #777779; viewport selection #E7395E; axes #CE7474 / #74BC66 / #4678B7; gizmo #DFC065; info #4382EB; status #4B9B69 / #D6A24C / #CC4B4B.
 - Native screens must follow iOS and Android platform conventions rather than simply shrinking desktop UI.
 - No external service is required at runtime for core modeling.
 
