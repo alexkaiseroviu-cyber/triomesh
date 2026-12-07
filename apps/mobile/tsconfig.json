@@ -6,6 +6,18 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "react": [
+        "./node_modules/react"
+      ],
+      "three": [
+        "./node_modules/three"
+      ],
+      "three/*": [
+        "./node_modules/three/*"
+      ],
+      "lucide-react": [
+        "./node_modules/lucide-react"
       ]
     },
     "lib": [
