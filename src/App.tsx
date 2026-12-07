@@ -112,7 +112,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects([...meshes.values()]);
       if (hits[0]) {
-        if (callbacks.current.editMode && Number.isInteger(hits[0].faceIndex)) callbacks.current.onSelectFace((hits[0].object.geometry as THREE.BufferGeometry).userData.triangleFaces?.[hits[0].faceIndex!] ?? 0);
+        if (callbacks.current.editMode && Number.isInteger(hits[0].faceIndex)) callbacks.current.onSelectFace(((hits[0].object as THREE.Mesh).geometry as THREE.BufferGeometry).userData.triangleFaces?.[hits[0].faceIndex!] ?? 0);
         else callbacks.current.onSelect(Number(hits[0].object.userData.id));
       }
     };
