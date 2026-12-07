@@ -18,8 +18,7 @@
       "expo-router"
     ],
     "experiments": {
-      "typedRoutes": true,
-      "domComponents": true
+      "typedRoutes": true
     },
     "extra": {}
   }
