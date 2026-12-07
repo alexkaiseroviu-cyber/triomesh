@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createCubeMesh, extrudeFace, insetFace, triangulateMesh, type EditableMesh } from './engine/mesh-core';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -7,7 +8,7 @@ import { Circle, Cone, Cuboid, Eye, EyeOff, Grid3X3, Layers3, Maximize2, Move3D,
 type Vector3Tuple = [number, number, number];
 type Primitive = {
   id: number; name: string; kind: 'box' | 'sphere' | 'cone'; visible: boolean; color: string;
-  position: Vector3Tuple; rotation: Vector3Tuple; scale: Vector3Tuple;
+  position: Vector3Tuple; rotation: Vector3Tuple; scale: Vector3Tuple; mesh?: EditableMesh;
 };
 type Project = { schemaVersion: 1; name: string; objects: Primitive[]; selectedId: number };
 const STORAGE_KEY = 'triomesh.project.v1';
@@ -23,7 +24,8 @@ function isPrimitive(value: unknown): value is Primitive {
   return Number.isSafeInteger(item.id) && typeof item.name === 'string' && item.name.length > 0 &&
     (item.kind === 'box' || item.kind === 'sphere' || item.kind === 'cone') &&
     typeof item.visible === 'boolean' && typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color) &&
-    isVector3(item.position) && isVector3(item.rotation) && isVector3(item.scale);
+    isVector3(item.position) && isVector3(item.rotation) && isVector3(item.scale) &&
+    (item.mesh === undefined || (typeof item.mesh === 'object' && item.mesh !== null && Array.isArray((item.mesh as EditableMesh).vertices) && Array.isArray((item.mesh as EditableMesh).faces)));
 }
 function isProject(value: unknown): value is Project {
   if (!value || typeof value !== 'object') return false;
@@ -43,15 +45,24 @@ function readProject(): Project | null {
   } catch { return null; }
 }
 
-function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransform, onTransformStart, onTransformEnd }: {
+function editableGeometry(mesh: EditableMesh): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(mesh.vertices.flatMap(vertex => [...vertex]), 3));
+  const indices = triangulateMesh(mesh); geometry.setIndex(indices); geometry.computeVertexNormals();
+  const triangleFaces: number[] = []; mesh.faces.forEach((face, faceIndex) => { for (let i = 1; i < face.length - 1; i++) triangleFaces.push(faceIndex); });
+  geometry.userData.triangleFaces = triangleFaces; geometry.userData.meshSignature = JSON.stringify(mesh);
+  return geometry;
+}
+
+function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransform, onTransformStart, onTransformEnd, editMode, selectedFace, onSelectFace }: {
   objects: Primitive[]; onSelect: (id: number) => void; selectedId: number; tool: string; snapEnabled: boolean;
   onTransform: (id: number, position: Vector3Tuple, rotation: Vector3Tuple, scale: Vector3Tuple) => void;
-  onTransformStart: () => void; onTransformEnd: () => void;
+  onTransformStart: () => void; onTransformEnd: () => void; editMode: boolean; selectedFace: number; onSelectFace: (face: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; frame: number } | null>(null);
-  const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd });
-  callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd };
+  const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode });
+  callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode };
 
   useEffect(() => {
     if (!host.current) return;
@@ -96,7 +107,10 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects([...meshes.values()]);
-      if (hits[0]) callbacks.current.onSelect(Number(hits[0].object.userData.id));
+      if (hits[0]) {
+        if (callbacks.current.editMode && Number.isInteger(hits[0].faceIndex)) callbacks.current.onSelectFace((hits[0].object.geometry as THREE.BufferGeometry).userData.triangleFaces?.[hits[0].faceIndex!] ?? 0);
+        else callbacks.current.onSelect(Number(hits[0].object.userData.id));
+      }
     };
     renderer.domElement.addEventListener('pointerdown', click);
     const animate = () => { orbit.update(); renderer.render(scene, camera); if (runtime.current) runtime.current.frame = requestAnimationFrame(animate); };
@@ -118,21 +132,23 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     objects.forEach(object => {
       let mesh = current.meshes.get(object.id);
       if (!mesh) {
-        const geometry = object.kind === 'sphere' ? new THREE.SphereGeometry(0.8, 48, 32) : object.kind === 'cone' ? new THREE.ConeGeometry(0.8, 1.5, 48) : new THREE.BoxGeometry(1.5, 1.5, 1.5);
+        const geometry = object.mesh ? editableGeometry(object.mesh) : object.kind === 'sphere' ? new THREE.SphereGeometry(0.8, 48, 32) : object.kind === 'cone' ? new THREE.ConeGeometry(0.8, 1.5, 48) : new THREE.BoxGeometry(1.5, 1.5, 1.5);
         mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: object.color, roughness: 0.42, metalness: 0.18 }));
         mesh.castShadow = true; mesh.userData.id = object.id; current.scene.add(mesh); current.meshes.set(object.id, mesh);
       }
+      if (object.mesh && mesh.geometry.userData.meshSignature !== JSON.stringify(object.mesh)) { mesh.geometry.dispose(); mesh.geometry = editableGeometry(object.mesh); }
       mesh.visible = object.visible;
       mesh.position.set(...object.position); mesh.rotation.set(...object.rotation); mesh.scale.set(...object.scale);
       const material = mesh.material as THREE.MeshStandardMaterial;
       material.color.set(object.color); material.emissive.set(object.id === selectedId ? '#173a5d' : '#000000'); material.emissiveIntensity = object.id === selectedId ? 0.32 : 0;
     });
-  }, [objects, selectedId]);
+  }, [objects, selectedId, editMode]);
 
   useEffect(() => {
     const current = runtime.current; if (!current) return;
     const selectedMesh = current.meshes.get(selectedId);
-    if (selectedMesh && tool !== 'Select' && tool !== 'Hand') {
+    if (editMode) current.gizmo.detach();
+    else if (selectedMesh && tool !== 'Select' && tool !== 'Hand') {
       current.gizmo.attach(selectedMesh);
       current.gizmo.setMode(tool === 'Move' ? 'translate' : tool === 'Rotate' ? 'rotate' : 'scale');
       current.gizmo.setSpace('world');
@@ -140,7 +156,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       current.gizmo.setRotationSnap(snapEnabled ? Math.PI / 12 : null);
       current.gizmo.setScaleSnap(snapEnabled ? 0.1 : null);
     } else current.gizmo.detach();
-  }, [selectedId, tool, snapEnabled]);
+  }, [selectedId, tool, snapEnabled, editMode]);
 
   return <div className="viewport-canvas" ref={host}>
     <div className="viewport-label"><span className="live-dot" /> PERSPECTIVE <span className="label-divider" /> USER ORTHOGRAPHIC</div>
@@ -154,6 +170,8 @@ export default function App() {
   const [objects, setObjects] = useState<Primitive[]>(project.objects);
   const [selectedId, setSelectedId] = useState(project.selectedId);
   const [tool, setTool] = useState('Select');
+  const [editMode, setEditMode] = useState(false);
+  const [selectedFace, setSelectedFace] = useState(0);
   const [snapEnabled, setSnapEnabled] = useState(false);
   const [workspace, setWorkspace] = useState('Modeling');
   const [showOutliner, setShowOutliner] = useState(true);
@@ -195,6 +213,22 @@ export default function App() {
     const next = [...selected[key]] as Vector3Tuple; next[axis] = value;
     updateSelected({ [key]: next });
   };
+  const ensureEditableMesh = () => {
+    if (!selected) return;
+    if (selected.kind !== 'box') { setSaveState('Edit Mode currently supports cube meshes.'); return; }
+    if (!selected.mesh) { recordHistory(); setObjects(items => items.map(item => item.id === selected.id ? { ...item, mesh: createCubeMesh(1.5) } : item)); }
+    setSelectedFace(0); setEditMode(true);
+  };
+  const applyFaceOperation = (operation: 'extrude' | 'inset') => {
+    if (!selected?.mesh) return;
+    try {
+      recordHistory();
+      const nextMesh = operation === 'extrude' ? extrudeFace(selected.mesh, selectedFace, 0.35) : insetFace(selected.mesh, selectedFace, 0.18);
+      setObjects(items => items.map(item => item.id === selected.id ? { ...item, mesh: nextMesh } : item));
+      setSelectedFace(nextMesh.faces.length - 1); setSaveState(operation === 'extrude' ? 'Face extruded' : 'Face inset');
+    } catch { setSaveState('Mesh operation failed — invalid face topology'); }
+  };
+
   const handleTransform = useCallback((id: number, position: Vector3Tuple, rotation: Vector3Tuple, scale: Vector3Tuple) => {
     setObjects(items => items.map(object => object.id === id ? { ...object, position, rotation, scale } : object));
   }, []);
@@ -286,7 +320,7 @@ export default function App() {
         <div className="rail-separator"/><button className={snapEnabled?'rail-tool active':'rail-tool'} title={snapEnabled?'Disable transform snapping':'Enable transform snapping'} aria-pressed={snapEnabled} onClick={()=>setSnapEnabled(value=>!value)}><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Settings"><Settings2 size={18}/></button>
       </aside>
       {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><div className="outliner-search"><Search size={13}/><span>Search objects</span><kbd>/</kbd></div><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>setSelectedId(object.id)}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateObject(object.id,{visible:!object.visible});}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
-      <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span><ChevronDown size={12}/></div><div className="viewport-actions"><button className="viewport-action active"><Square size={14}/></button><button className="viewport-action"><Grid3X3 size={14}/></button><button className="viewport-action"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} snapEnabled={snapEnabled} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform}/><div className="viewport-status"><span>OBJECT MODE</span><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
+      <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span><ChevronDown size={12}/></div><div className="viewport-actions">{editMode&&<><button className="viewport-action active" onClick={()=>applyFaceOperation('extrude')}>Extrude</button><button className="viewport-action active" onClick={()=>applyFaceOperation('inset')}>Inset</button></>}<button className="viewport-action active"><Square size={14}/></button><button className="viewport-action"><Grid3X3 size={14}/></button><button className="viewport-action"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} snapEnabled={snapEnabled} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform} editMode={editMode} selectedFace={selectedFace} onSelectFace={setSelectedFace}/><div className="viewport-status"><button className="mode-switch" onClick={()=>editMode?setEditMode(false):ensureEditableMesh()}>{editMode?'EDIT MODE · Return to Object':'OBJECT MODE · Enter Edit'}</button><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
       {showInspector && <aside className="inspector panel"><div className="inspector-tabs"><button className="inspector-tab active"><SlidersHorizontal size={14}/> Properties</button><button className="inspector-tab" title="Modifier stack is not implemented yet"><Layers3 size={14}/> Modifiers</button></div><div className="inspector-content">
         <div className="selected-object"><div className="selected-object-icon"><Cuboid size={18}/></div><div><strong>{selected?.name ?? 'No object'}</strong><span>Mesh Object</span></div><button className="small-icon" onClick={()=>{if(!selected)return;recordHistory();applyObjects(objects.filter(object=>object.id!==selected.id),objects.find(object=>object.id!==selected.id)?.id ?? 0);}} title="Delete selected object"><Menu size={15}/></button></div>
         {selected && <><section className="property-section"><div className="section-title"><ChevronDown size={13}/> TRANSFORM</div>
