@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createCubeMesh, extrudeFace, insetFace, triangulateMesh, type EditableMesh } from './engine/mesh-core';
+import { createCubeMesh, extrudeFace, insetFace, triangulateMesh, validateMesh, type EditableMesh } from './engine/mesh-core';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -12,6 +12,9 @@ type Primitive = {
 };
 type Project = { schemaVersion: 1; name: string; objects: Primitive[]; selectedId: number };
 const STORAGE_KEY = 'triomesh.project.v1';
+function isEditableMesh(value: unknown): value is EditableMesh {
+  try { validateMesh(value as EditableMesh); return true; } catch { return false; }
+}
 const initialObjects: Primitive[] = [{ id: 1, name: 'Cube', kind: 'box', visible: true, color: '#8b9aaa', position: [0, 0.76, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }];
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -25,7 +28,7 @@ function isPrimitive(value: unknown): value is Primitive {
     (item.kind === 'box' || item.kind === 'sphere' || item.kind === 'cone') &&
     typeof item.visible === 'boolean' && typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color) &&
     isVector3(item.position) && isVector3(item.rotation) && isVector3(item.scale) &&
-    (item.mesh === undefined || (typeof item.mesh === 'object' && item.mesh !== null && Array.isArray((item.mesh as EditableMesh).vertices) && Array.isArray((item.mesh as EditableMesh).faces)));
+    (item.mesh === undefined || isEditableMesh(item.mesh));
 }
 function isProject(value: unknown): value is Project {
   if (!value || typeof value !== 'object') return false;
@@ -60,7 +63,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
   onTransformStart: () => void; onTransformEnd: () => void; editMode: boolean; selectedFace: number; onSelectFace: (face: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; frame: number } | null>(null);
+  const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; faceOutline: THREE.Line | null; frame: number } | null>(null);
   const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode });
   callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode };
 
@@ -79,6 +82,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.015; floor.receiveShadow = true; scene.add(floor);
     const axes = new THREE.AxesHelper(1.5); axes.position.set(-4.7, 0.01, -4.7); scene.add(axes);
     const meshes = new Map<number, THREE.Mesh>();
+    let faceOutline: THREE.Line | null = null;
     const gizmo = new TransformControls(camera, renderer.domElement);
     scene.add(gizmo.getHelper());
     gizmo.addEventListener('dragging-changed', event => {
@@ -114,11 +118,12 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     };
     renderer.domElement.addEventListener('pointerdown', click);
     const animate = () => { orbit.update(); renderer.render(scene, camera); if (runtime.current) runtime.current.frame = requestAnimationFrame(animate); };
-    runtime.current = { scene, camera, renderer, orbit, gizmo, meshes, frame: requestAnimationFrame(animate) };
+    runtime.current = { scene, camera, renderer, orbit, gizmo, meshes, faceOutline, frame: requestAnimationFrame(animate) };
     return () => {
       cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', click);
       gizmo.detach(); gizmo.dispose(); orbit.dispose();
       meshes.forEach(mesh => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); });
+      if (faceOutline) { scene.remove(faceOutline); faceOutline.geometry.dispose(); (faceOutline.material as THREE.Material).dispose(); }
       renderer.dispose(); host.current?.removeChild(renderer.domElement); runtime.current = null;
     };
   }, []);
@@ -142,7 +147,18 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       const material = mesh.material as THREE.MeshStandardMaterial;
       material.color.set(object.color); material.emissive.set(object.id === selectedId ? '#173a5d' : '#000000'); material.emissiveIntensity = object.id === selectedId ? 0.32 : 0;
     });
-  }, [objects, selectedId, editMode]);
+    if (current.faceOutline) { current.scene.remove(current.faceOutline); current.faceOutline.geometry.dispose(); (current.faceOutline.material as THREE.Material).dispose(); current.faceOutline = null; }
+    const activeObject = objects.find(object => object.id === selectedId);
+    const activeMesh = current.meshes.get(selectedId);
+    if (editMode && activeObject?.mesh && activeMesh?.visible && activeObject.mesh.faces[selectedFace]) {
+      const face = activeObject.mesh.faces[selectedFace];
+      const points = face.map(index => new THREE.Vector3(...activeObject.mesh!.vertices[index]));
+      points.push(points[0].clone());
+      current.faceOutline = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#e6c15a', depthTest: false }));
+      current.faceOutline.position.copy(activeMesh.position); current.faceOutline.rotation.copy(activeMesh.rotation); current.faceOutline.scale.copy(activeMesh.scale);
+      current.faceOutline.renderOrder = 5; current.scene.add(current.faceOutline);
+    }
+  }, [objects, selectedId, editMode, selectedFace]);
 
   useEffect(() => {
     const current = runtime.current; if (!current) return;
