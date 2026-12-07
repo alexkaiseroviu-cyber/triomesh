@@ -123,7 +123,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', click);
       gizmo.detach(); gizmo.dispose(); orbit.dispose();
       meshes.forEach(mesh => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); });
-      if (faceOutline) { scene.remove(faceOutline); faceOutline.geometry.dispose(); (faceOutline.material as THREE.Material).dispose(); }
+      if (runtime.current?.faceOutline) { scene.remove(runtime.current.faceOutline); runtime.current.faceOutline.geometry.dispose(); (runtime.current.faceOutline.material as THREE.Material).dispose(); }
       renderer.dispose(); host.current?.removeChild(renderer.domElement); runtime.current = null;
     };
   }, []);
@@ -145,7 +145,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       mesh.visible = object.visible;
       mesh.position.set(...object.position); mesh.rotation.set(...object.rotation); mesh.scale.set(...object.scale);
       const material = mesh.material as THREE.MeshStandardMaterial;
-      material.color.set(object.color); material.emissive.set(object.id === selectedId ? '#173a5d' : '#000000'); material.emissiveIntensity = object.id === selectedId ? 0.32 : 0;
+      material.color.set(object.color); material.emissive.set(object.id === selectedId && !editMode ? '#173a5d' : '#000000'); material.emissiveIntensity = object.id === selectedId && !editMode ? 0.32 : 0;
     });
     if (current.faceOutline) { current.scene.remove(current.faceOutline); current.faceOutline.geometry.dispose(); (current.faceOutline.material as THREE.Material).dispose(); current.faceOutline = null; }
     const activeObject = objects.find(object => object.id === selectedId);
