@@ -15,6 +15,10 @@ The repository currently contains the first interactive studio shell:
 - Inspector foundation with display and mesh metadata
 - TRIOMESH Graphite Studio visual system
 
+## Expo mobile application
+
+An Expo iOS/Android app is being developed in `apps/mobile`. The current milestone mounts the existing Three.js studio through an Expo DOM component as an incremental bridge; native project browsing, native inspector controls, and a native GPU viewport remain planned and must be validated on devices. See [`apps/mobile/README.md`](apps/mobile/README.md) and [`migration-progress.md`](migration-progress.md).
+
 ## Development
 
 Requirements: Node.js 20+
