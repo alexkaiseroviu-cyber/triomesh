@@ -63,7 +63,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
   onTransformStart: () => void; onTransformEnd: () => void; editMode: boolean; selectedFace: number; onSelectFace: (face: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; faceOutline: THREE.Line | null; frame: number } | null>(null);
+  const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; faceOutline: THREE.Line | null; selectionOutline: THREE.BoxHelper | null; frame: number } | null>(null);
   const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode });
   callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode };
 
@@ -83,6 +83,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     const axes = new THREE.AxesHelper(1.5); (axes.material as THREE.Material[]).forEach((material, index) => { (material as THREE.LineBasicMaterial).color.set(['#CE7474', '#74BC66', '#4678B7'][index]); }); axes.position.set(-4.7, 0.01, -4.7); scene.add(axes);
     const meshes = new Map<number, THREE.Mesh>();
     let faceOutline: THREE.Line | null = null;
+    let selectionOutline: THREE.BoxHelper | null = null;
     const gizmo = new TransformControls(camera, renderer.domElement);
     scene.add(gizmo.getHelper());
     gizmo.addEventListener('dragging-changed', event => {
@@ -118,12 +119,13 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     };
     renderer.domElement.addEventListener('pointerdown', click);
     const animate = () => { orbit.update(); renderer.render(scene, camera); if (runtime.current) runtime.current.frame = requestAnimationFrame(animate); };
-    runtime.current = { scene, camera, renderer, orbit, gizmo, meshes, faceOutline, frame: requestAnimationFrame(animate) };
+    runtime.current = { scene, camera, renderer, orbit, gizmo, meshes, faceOutline, selectionOutline, frame: requestAnimationFrame(animate) };
     return () => {
       cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', click);
       gizmo.detach(); gizmo.dispose(); orbit.dispose();
       meshes.forEach(mesh => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); });
       if (runtime.current?.faceOutline) { scene.remove(runtime.current.faceOutline); runtime.current.faceOutline.geometry.dispose(); (runtime.current.faceOutline.material as THREE.Material).dispose(); }
+      if (runtime.current?.selectionOutline) { scene.remove(runtime.current.selectionOutline); runtime.current.selectionOutline.geometry.dispose(); (runtime.current.selectionOutline.material as THREE.Material).dispose(); }
       renderer.dispose(); host.current?.removeChild(renderer.domElement); runtime.current = null;
     };
   }, []);
@@ -148,6 +150,9 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       material.color.set(object.color); material.emissive.set(object.id === selectedId && !editMode ? '#3A101B' : '#000000'); material.emissiveIntensity = object.id === selectedId && !editMode ? 0.18 : 0;
     });
     if (current.faceOutline) { current.scene.remove(current.faceOutline); current.faceOutline.geometry.dispose(); (current.faceOutline.material as THREE.Material).dispose(); current.faceOutline = null; }
+    if (current.selectionOutline) { current.scene.remove(current.selectionOutline); current.selectionOutline.geometry.dispose(); (current.selectionOutline.material as THREE.Material).dispose(); current.selectionOutline = null; }
+    const selectedMesh = current.meshes.get(selectedId);
+    if (!editMode && selectedMesh?.visible) { current.selectionOutline = new THREE.BoxHelper(selectedMesh, '#E7395E'); (current.selectionOutline.material as THREE.LineBasicMaterial).depthTest = false; current.selectionOutline.renderOrder = 6; current.selectionOutline.update(); current.scene.add(current.selectionOutline); }
     const activeObject = objects.find(object => object.id === selectedId);
     const activeMesh = current.meshes.get(selectedId);
     if (editMode && activeObject?.mesh && activeMesh?.visible && activeObject.mesh.faces[selectedFace]) {
