@@ -4,7 +4,7 @@
     "slug": "triomesh",
     "scheme": "triomesh",
     "version": "0.1.0",
-    "orientation": "landscape",
+    "orientation": "default",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
