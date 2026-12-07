@@ -14,7 +14,7 @@ test('face normal is unit length and points outward', () => {
   const cube = createCubeMesh();
   const normal = faceNormal(cube, 1);
   assert.ok(Math.abs(Math.hypot(...normal) - 1) < 1e-8);
-  assert.ok(normal[1] > 0.99);
+  assert.ok(normal[2] > 0.99);
 });
 
 test('extrude creates a cap and one side face per boundary edge', () => {
