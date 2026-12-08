@@ -69,9 +69,15 @@ export function splitEdge(mesh: EditableMesh, edgeId: number, ratio = 0.5): Edit
   validateMesh(mesh); if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) throw new Error('Split ratio must be between 0 and 1');
   const source = rebuildTopology(mesh), edge = edgeForId(source, edgeId), a = source.vertexIds!.indexOf(edge.vertexIds[0]), b = source.vertexIds!.indexOf(edge.vertexIds[1]);
   const vertices = source.vertices.map(v => [...v] as Vec3); vertices.push([source.vertices[a][0] * (1 - ratio) + source.vertices[b][0] * ratio, source.vertices[a][1] * (1 - ratio) + source.vertices[b][1] * ratio, source.vertices[a][2] * (1 - ratio) + source.vertices[b][2] * ratio]);
-  const vertexIds = [...source.vertexIds!, allocateId(source)];
+  const newVertexId = allocateId(source);
+  const vertexIds = [...source.vertexIds!, newVertexId];
   const faces = source.faces.map(face => { const out: number[] = []; for (let i = 0; i < face.length; i++) { const next = (i + 1) % face.length; out.push(face[i]); if (edgeKey(face[i], face[next]) === edgeKey(a, b)) out.push(vertices.length - 1); } return out; });
-  return finalize(vertices, faces, source, vertexIds, source.faceIds, source.edges);
+  const edges = source.edges!.filter(item => item.id !== edgeId);
+  edges.push(
+    { id: allocateId(source), vertexIds: [edge.vertexIds[0], newVertexId], faceIds: [] },
+    { id: allocateId(source), vertexIds: [newVertexId, edge.vertexIds[1]], faceIds: [] },
+  );
+  return finalize(vertices, faces, source, vertexIds, source.faceIds, edges);
 }
 
 export function dissolveEdge(mesh: EditableMesh, edgeId: number): EditableMesh {
@@ -85,14 +91,22 @@ export function dissolveEdge(mesh: EditableMesh, edgeId: number): EditableMesh {
   if (new Set(merged).size < 3) throw new Error('Dissolve would create a degenerate face');
   const faces = source.faces.filter((_f, i) => !fi.includes(i)); faces.push(merged);
   const ids = source.faceIds!.filter((_id, i) => !fi.includes(i)); ids.push(allocateId(source));
-  return finalize(source.vertices, faces, source, source.vertexIds, ids, source.edges);
+  return finalize(source.vertices, faces, source, source.vertexIds, ids, source.edges!.filter(item => item.id !== edgeId));
 }
 
 export function splitVertex(mesh: EditableMesh, vertexId: number, faceIds: Iterable<number>): EditableMesh {
   validateMesh(mesh); const source = rebuildTopology(mesh), index = indexForVertex(source, vertexId), selected = new Set(faceIds);
   const vertices = source.vertices.map(v => [...v] as Vec3); vertices.push([...source.vertices[index]] as Vec3);
   const newIndex = vertices.length - 1, newId = allocateId(source), faces = source.faces.map((face, i) => selected.has(source.faceIds![i]) ? face.map(v => v === index ? newIndex : v) : [...face]);
-  return finalize(vertices, faces, source, [...source.vertexIds!, newId], source.faceIds, source.edges);
+  const selectedFaceSet = new Set([...selected].filter(id => source.faceIds!.includes(id)));
+  const duplicatedEdges = source.edges!.flatMap(edge => {
+    if (!edge.vertexIds.includes(vertexId)) return [];
+    const selectedIncidence = edge.faceIds.filter(id => selectedFaceSet.has(id));
+    if (selectedIncidence.length === 0) return [];
+    const other = edge.vertexIds[0] === vertexId ? edge.vertexIds[1] : edge.vertexIds[0];
+    return [{ id: allocateId(source), vertexIds: [newId, other] as [number, number], faceIds: selectedIncidence }];
+  });
+  return finalize(vertices, faces, source, [...source.vertexIds!, newId], source.faceIds, [...source.edges!, ...duplicatedEdges]);
 }
 
 export function recalculateNormals(mesh: EditableMesh): Vec3[] { validateMesh(mesh); return mesh.faces.map((_face, i) => faceNormal(mesh, i)); }
