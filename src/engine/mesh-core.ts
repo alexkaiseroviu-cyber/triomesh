@@ -190,15 +190,18 @@ export function validateMesh(mesh: EditableMesh): void {
     if (length(areaVector) < EPSILON) throw new Error(`Face ${faceIndex} is degenerate`);
   });
   if (mesh.vertexIds || mesh.faceIds || mesh.edges) {
+    const validStableIds = (ids: number[] | undefined, count: number): boolean =>
+      ids === undefined || (ids.length === count && ids.every(id => Number.isSafeInteger(id) && id > 0) && new Set(ids).size === ids.length);
+    if (!validStableIds(mesh.vertexIds, mesh.vertices.length)) throw new Error('Vertex identifiers must be positive safe integers, unique, and match vertices');
+    if (!validStableIds(mesh.faceIds, mesh.faces.length)) throw new Error('Face identifiers must be positive safe integers, unique, and match faces');
     const normalized = rebuildTopology(mesh);
-    if (mesh.vertexIds && (mesh.vertexIds.length !== mesh.vertices.length || new Set(mesh.vertexIds).size !== mesh.vertexIds.length)) throw new Error('Vertex identifiers must be unique and match vertices');
-    if (mesh.faceIds && (mesh.faceIds.length !== mesh.faces.length || new Set(mesh.faceIds).size !== mesh.faceIds.length)) throw new Error('Face identifiers must be unique and match faces');
-    const knownVertices = new Set(normalized.vertexIds);
     const seen = new Set<number>([...(mesh.vertexIds ?? []), ...(mesh.faceIds ?? [])]);
+    if (seen.size !== (mesh.vertexIds?.length ?? 0) + (mesh.faceIds?.length ?? 0)) throw new Error('Vertex and face identifiers must be globally unique');
+    const knownVertices = new Set(normalized.vertexIds);
     for (const edge of mesh.edges ?? []) {
-      if (!Number.isSafeInteger(edge.id) || edge.id <= 0 || seen.has(edge.id)) throw new Error('Edge identifiers must be valid and unique');
+      if (!Number.isSafeInteger(edge.id) || edge.id <= 0 || seen.has(edge.id)) throw new Error('Edge identifiers must be valid and globally unique');
       seen.add(edge.id);
-      if (edge.vertexIds.length !== 2 || edge.vertexIds[0] === edge.vertexIds[1] || edge.vertexIds.some(id => !knownVertices.has(id))) throw new Error('Edge references invalid vertices');
+      if (!Array.isArray(edge.vertexIds) || edge.vertexIds.length !== 2 || edge.vertexIds[0] === edge.vertexIds[1] || edge.vertexIds.some(id => !knownVertices.has(id))) throw new Error('Edge references invalid vertices');
     }
   }
 }
@@ -281,60 +284,65 @@ export function createFace(mesh: EditableMesh, orderedVertexIds: number[]): { me
 
 export function removeFace(mesh: EditableMesh, faceId: number): EditableMesh {
   validateMesh(mesh);
-  const index = (mesh.faceIds ?? []).indexOf(faceId);
+  const source = rebuildTopology(mesh);
+  const index = source.faceIds!.indexOf(faceId);
   if (index < 0) throw new Error('Face does not exist');
-  return finalize(mesh.vertices, mesh.faces.filter((_face, i) => i !== index), mesh,
-    mesh.vertexIds, mesh.faceIds!.filter((_id, i) => i !== index), mesh.edges ?? []);
+  return finalize(source.vertices, source.faces.filter((_face, i) => i !== index), source,
+    source.vertexIds, source.faceIds!.filter((_id, i) => i !== index), source.edges ?? []);
 }
 
 export function removeEdge(mesh: EditableMesh, edgeId: number): EditableMesh {
   validateMesh(mesh);
-  const edge = mesh.edges?.find(item => item.id === edgeId);
+  const source = rebuildTopology(mesh);
+  const edge = source.edges!.find(item => item.id === edgeId);
   if (!edge) throw new Error('Edge does not exist');
-  const a = mesh.vertexIds!.indexOf(edge.vertexIds[0]), b = mesh.vertexIds!.indexOf(edge.vertexIds[1]);
+  const a = source.vertexIds!.indexOf(edge.vertexIds[0]), b = source.vertexIds!.indexOf(edge.vertexIds[1]);
   const removedFaces = new Set<number>();
-  mesh.faces.forEach((face, faceIndex) => {
+  source.faces.forEach((face, faceIndex) => {
     for (let i = 0; i < face.length; i++) if (edgeKey(face[i], face[(i + 1) % face.length]) === edgeKey(a, b)) removedFaces.add(faceIndex);
   });
-  return finalize(mesh.vertices, mesh.faces.filter((_face, i) => !removedFaces.has(i)), mesh, mesh.vertexIds,
-    mesh.faceIds!.filter((_id, i) => !removedFaces.has(i)), (mesh.edges ?? []).filter(item => item.id !== edgeId));
+  return finalize(source.vertices, source.faces.filter((_face, i) => !removedFaces.has(i)), source, source.vertexIds,
+    source.faceIds!.filter((_id, i) => !removedFaces.has(i)), source.edges!.filter(item => item.id !== edgeId));
 }
 
 export function removeVertex(mesh: EditableMesh, vertexId: number): EditableMesh {
   validateMesh(mesh);
-  const removedIndex = mesh.vertexIds!.indexOf(vertexId);
+  const source = rebuildTopology(mesh);
+  const removedIndex = source.vertexIds!.indexOf(vertexId);
   if (removedIndex < 0) throw new Error('Vertex does not exist');
-  const keptIndices = mesh.vertices.map((_vertex, index) => index).filter(index => index !== removedIndex);
+  const keptIndices = source.vertices.map((_vertex, index) => index).filter(index => index !== removedIndex);
   const remap = new Map(keptIndices.map((oldIndex, newIndex) => [oldIndex, newIndex]));
   const keptFaces: MeshFace[] = [], keptFaceIds: number[] = [];
-  mesh.faces.forEach((face, index) => {
+  source.faces.forEach((face, index) => {
     if (face.includes(removedIndex)) return;
-    keptFaces.push(face.map(vertexIndex => remap.get(vertexIndex)!)); keptFaceIds.push(mesh.faceIds![index]);
+    keptFaces.push(face.map(vertexIndex => remap.get(vertexIndex)!)); keptFaceIds.push(source.faceIds![index]);
   });
-  const edges = mesh.edges!.filter(edge => !edge.vertexIds.includes(vertexId));
-  return finalize(keptIndices.map(index => mesh.vertices[index]), keptFaces, mesh,
-    keptIndices.map(index => mesh.vertexIds![index]), keptFaceIds, edges);
+  const edges = source.edges!.filter(edge => !edge.vertexIds.includes(vertexId));
+  return finalize(keptIndices.map(index => source.vertices[index]), keptFaces, source,
+    keptIndices.map(index => source.vertexIds![index]), keptFaceIds, edges);
 }
 
 export function updateVertexPosition(mesh: EditableMesh, vertexId: number, position: Vec3): EditableMesh {
   validateMesh(mesh); assertPosition(position);
-  const index = mesh.vertexIds!.indexOf(vertexId);
+  const source = rebuildTopology(mesh);
+  const index = source.vertexIds!.indexOf(vertexId);
   if (index < 0) throw new Error('Vertex does not exist');
-  const vertices = mesh.vertices.map(vertex => [...vertex] as Vec3); vertices[index] = [...position] as Vec3;
-  return finalize(vertices, mesh.faces, mesh, mesh.vertexIds, mesh.faceIds, mesh.edges);
+  const vertices = source.vertices.map(vertex => [...vertex] as Vec3); vertices[index] = [...position] as Vec3;
+  return finalize(vertices, source.faces, source, source.vertexIds, source.faceIds, source.edges);
 }
 
 export function removeOrphanedGeometry(mesh: EditableMesh): EditableMesh {
   validateMesh(mesh);
-  const topology = buildTopology(mesh), used = new Set<number>();
+  const source = rebuildTopology(mesh);
+  const topology = buildTopology(source), used = new Set<number>();
   topology.edges.forEach(edge => edge.vertexIds.forEach(id => used.add(id)));
-  const keep = mesh.vertexIds!.map((id, index) => ({ id, index })).filter(item => used.has(item.id));
+  const keep = source.vertexIds!.map((id, index) => ({ id, index })).filter(item => used.has(item.id));
   const remap = new Map(keep.map((item, index) => [item.index, index]));
   const faces: MeshFace[] = [], faceIds: number[] = [];
-  mesh.faces.forEach((face, index) => { if (face.every(vertexIndex => remap.has(vertexIndex))) { faces.push(face.map(vertexIndex => remap.get(vertexIndex)!)); faceIds.push(mesh.faceIds![index]); } });
+  source.faces.forEach((face, index) => { if (face.every(vertexIndex => remap.has(vertexIndex))) { faces.push(face.map(vertexIndex => remap.get(vertexIndex)!)); faceIds.push(source.faceIds![index]); } });
   const ids = new Set(keep.map(item => item.id));
-  return finalize(keep.map(item => mesh.vertices[item.index]), faces, mesh, keep.map(item => item.id), faceIds,
-    mesh.edges!.filter(edge => edge.vertexIds.every(id => ids.has(id))));
+  return finalize(keep.map(item => source.vertices[item.index]), faces, source, keep.map(item => item.id), faceIds,
+    source.edges!.filter(edge => edge.vertexIds.every(id => ids.has(id))));
 }
 
 export function mergeVertices(mesh: EditableMesh, keepVertexId: number, mergeVertexId: number): EditableMesh {
