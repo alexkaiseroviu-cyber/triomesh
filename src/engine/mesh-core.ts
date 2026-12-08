@@ -108,7 +108,7 @@ export function rebuildTopology(source: EditableMesh): EditableMesh {
     edges.push({ id, vertexIds, faceIds: [...(incident.get(key) ?? [])] });
   }
   mesh.edges = edges;
-  mesh.nextId = Math.max(mesh.nextId ?? 1, ...used.map(id => id + 1), 1);
+  mesh.nextId = Math.max(mesh.nextId ?? 1, ...Array.from(used).map(id => id + 1), 1);
   return mesh;
 }
 
@@ -284,7 +284,7 @@ export function removeFace(mesh: EditableMesh, faceId: number): EditableMesh {
   const index = (mesh.faceIds ?? []).indexOf(faceId);
   if (index < 0) throw new Error('Face does not exist');
   return finalize(mesh.vertices, mesh.faces.filter((_face, i) => i !== index), mesh,
-    mesh.vertexIds, mesh.faceIds!.filter((_id, i) => i !== index), mesh.edges);
+    mesh.vertexIds, mesh.faceIds!.filter((_id, i) => i !== index), mesh.edges ?? []);
 }
 
 export function removeEdge(mesh: EditableMesh, edgeId: number): EditableMesh {
@@ -297,7 +297,7 @@ export function removeEdge(mesh: EditableMesh, edgeId: number): EditableMesh {
     for (let i = 0; i < face.length; i++) if (edgeKey(face[i], face[(i + 1) % face.length]) === edgeKey(a, b)) removedFaces.add(faceIndex);
   });
   return finalize(mesh.vertices, mesh.faces.filter((_face, i) => !removedFaces.has(i)), mesh, mesh.vertexIds,
-    mesh.faceIds!.filter((_id, i) => !removedFaces.has(i)), mesh.edges.filter(item => item.id !== edgeId));
+    mesh.faceIds!.filter((_id, i) => !removedFaces.has(i)), (mesh.edges ?? []).filter(item => item.id !== edgeId));
 }
 
 export function removeVertex(mesh: EditableMesh, vertexId: number): EditableMesh {
@@ -354,67 +354,4 @@ export function mergeVertices(mesh: EditableMesh, keepVertexId: number, mergeVer
   const vertexIds = mesh.vertexIds!.filter(id => id !== mergeVertexId);
   const edges = mesh.edges!.filter(edge => !edge.vertexIds.includes(mergeVertexId)).map(edge => ({ ...edge, vertexIds: [...edge.vertexIds] as [number, number] }));
   return finalize(vertices, faces, mesh, vertexIds, faceIds, edges);
-}
-
-export function extrudeFace(mesh: EditableMesh, faceIndex: number, distance: number): EditableMesh {
-  validateMesh(mesh);
-  if (!Number.isFinite(distance) || Math.abs(distance) < EPSILON) throw new Error('Extrusion distance must be finite and non-zero');
-  const sourceFace = mesh.faces[faceIndex];
-  if (!sourceFace) throw new Error('Face does not exist');
-  const normal = faceNormal(mesh, faceIndex);
-  const vertices = mesh.vertices.map(vertex => [...vertex] as Vec3), vertexIds = [...mesh.vertexIds!];
-  const nextIdMesh = rebuildTopology(mesh);
-  const cap = sourceFace.map(index => { vertices.push(add(vertices[index], scale(normal, distance))); const id = allocateId(nextIdMesh); vertexIds.push(id); return vertices.length - 1; });
-  const faces = mesh.faces.filter((_face, index) => index !== faceIndex).map(face => [...face]);
-  const faceIds = mesh.faceIds!.filter((_id, index) => index !== faceIndex);
-  for (let i = 0; i < sourceFace.length; i++) { const next = (i + 1) % sourceFace.length; faces.push([sourceFace[i], sourceFace[next], cap[next], cap[i]]); faceIds.push(allocateId(nextIdMesh)); }
-  faces.push(cap); faceIds.push(allocateId(nextIdMesh));
-  return finalize(vertices, faces, { ...mesh, nextId: nextIdMesh.nextId }, vertexIds, faceIds, mesh.edges);
-}
-
-export function insetFace(mesh: EditableMesh, faceIndex: number, amount: number): EditableMesh {
-  validateMesh(mesh);
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1) throw new Error('Inset amount must be between 0 and 1');
-  const sourceFace = mesh.faces[faceIndex];
-  if (!sourceFace) throw new Error('Face does not exist');
-  const center = scale(sourceFace.reduce<Vec3>((sum, index) => add(sum, mesh.vertices[index]), [0, 0, 0]), 1 / sourceFace.length);
-  const vertices = mesh.vertices.map(vertex => [...vertex] as Vec3), vertexIds = [...mesh.vertexIds!], allocator = rebuildTopology(mesh);
-  const inner = sourceFace.map(index => { vertices.push(add(mesh.vertices[index], scale(sub(center, mesh.vertices[index]), amount))); vertexIds.push(allocateId(allocator)); return vertices.length - 1; });
-  const faces = mesh.faces.filter((_face, index) => index !== faceIndex).map(face => [...face]);
-  const faceIds = mesh.faceIds!.filter((_id, index) => index !== faceIndex);
-  for (let i = 0; i < sourceFace.length; i++) { const next = (i + 1) % sourceFace.length; faces.push([sourceFace[i], sourceFace[next], inner[next], inner[i]]); faceIds.push(allocateId(allocator)); }
-  faces.push(inner); faceIds.push(allocateId(allocator));
-  return finalize(vertices, faces, { ...mesh, nextId: allocator.nextId }, vertexIds, faceIds, mesh.edges);
-}
-
-/** Face bevel is intentionally a first-pass inset plus cap extrusion. */
-export function bevelFace(mesh: EditableMesh, faceIndex: number, insetAmount = 0.12, extrudeDistance = 0.08): EditableMesh {
-  const inset = insetFace(mesh, faceIndex, insetAmount);
-  return extrudeFace(inset, inset.faces.length - 1, extrudeDistance);
-}
-
-/** Split every polygon into quads using shared edge midpoints and one face center. */
-export function subdivideMesh(mesh: EditableMesh): EditableMesh {
-  validateMesh(mesh);
-  if (mesh.faces.length === 0) return rebuildTopology(mesh);
-  const result = rebuildTopology(mesh), vertices = result.vertices.map(vertex => [...vertex] as Vec3), vertexIds = [...result.vertexIds!];
-  const allocator = rebuildTopology(result), midpointByEdge = new Map<string, number>();
-  for (const edge of result.edges!) {
-    const a = result.vertexIds!.indexOf(edge.vertexIds[0]), b = result.vertexIds!.indexOf(edge.vertexIds[1]);
-    midpointByEdge.set(edgeKey(a, b), vertices.length);
-    vertices.push(scale(add(vertices[a], vertices[b]), 0.5)); vertexIds.push(allocateId(allocator));
-  }
-  const faces: MeshFace[] = [], faceIds: number[] = [];
-  result.faces.forEach(face => {
-    const center = scale(face.reduce<Vec3>((sum, index) => add(sum, result.vertices[index]), [0, 0, 0]), 1 / face.length);
-    const centerIndex = vertices.length; vertices.push(center); vertexIds.push(allocateId(allocator));
-    face.forEach((vertex, i) => {
-      const next = face[(i + 1) % face.length];
-      const midpoint = midpointByEdge.get(edgeKey(vertex, next));
-      if (midpoint === undefined) throw new Error('Cannot subdivide: face edge is missing');
-      faces.push([vertex, midpoint, centerIndex, midpointByEdge.get(edgeKey(face[(i + face.length - 1) % face.length], vertex))!]);
-      faceIds.push(allocateId(allocator));
-    });
-  });
-  return finalize(vertices, faces, { ...result, nextId: allocator.nextId }, vertexIds, faceIds, []);
 }
