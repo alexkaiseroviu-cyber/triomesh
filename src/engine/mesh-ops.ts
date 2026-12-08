@@ -15,13 +15,13 @@ import {
 
 export function extrudeFace(mesh: EditableMesh, faceIndex: number, distance: number): EditableMesh {
   validateMesh(mesh);
-  const source = rebuildTopology(source);
+  const source = rebuildTopology(mesh);
   if (!Number.isFinite(distance) || Math.abs(distance) < EPSILON) throw new Error('Extrusion distance must be finite and non-zero');
   const sourceFace = source.faces[faceIndex];
   if (!sourceFace) throw new Error('Face does not exist');
   const normal = faceNormal(source, faceIndex);
   const vertices = source.vertices.map(vertex => [...vertex] as Vec3), vertexIds = [...source.vertexIds!];
-  const nextIdMesh = rebuildTopology(mesh);
+  const nextIdMesh = rebuildTopology(source);
   const cap = sourceFace.map(index => { vertices.push(add(vertices[index], scale(normal, distance))); const id = allocateId(nextIdMesh); vertexIds.push(id); return vertices.length - 1; });
   const faces = source.faces.filter((_face, index) => index !== faceIndex).map(face => [...face]);
   const faceIds = source.faceIds!.filter((_id, index) => index !== faceIndex);
@@ -37,13 +37,13 @@ export function extrudeFace(mesh: EditableMesh, faceIndex: number, distance: num
 
 export function insetFace(mesh: EditableMesh, faceIndex: number, amount: number): EditableMesh {
   validateMesh(mesh);
-  const source = rebuildTopology(source);
+  const source = rebuildTopology(mesh);
   if (!Number.isFinite(amount) || amount <= 0 || amount >= 0.5) throw new Error('Inset amount must be between 0 and 0.5');
   const sourceFace = source.faces[faceIndex];
   if (!sourceFace) throw new Error('Face does not exist');
   const center = scale(sourceFace.reduce<Vec3>((sum, index) => add(sum, source.vertices[index]), [0, 0, 0]), 1 / sourceFace.length);
   const vertices = source.vertices.map(vertex => [...vertex] as Vec3), vertexIds = [...source.vertexIds!];
-  const nextIdMesh = rebuildTopology(mesh);
+  const nextIdMesh = rebuildTopology(source);
   const inset = sourceFace.map(index => {
     const p = source.vertices[index];
     vertices.push(add(p, scale(add(center, scale(p, -1)), amount)));
@@ -65,14 +65,14 @@ export function insetFace(mesh: EditableMesh, faceIndex: number, amount: number)
 
 export function bevelFace(mesh: EditableMesh, faceIndex: number, offset: number, height: number): EditableMesh {
   validateMesh(mesh);
-  const source = rebuildTopology(source);
+  const source = rebuildTopology(mesh);
   if (!Number.isFinite(offset) || offset <= 0 || !Number.isFinite(height)) throw new Error('Bevel offset must be positive and height finite');
   const sourceFace = source.faces[faceIndex];
   if (!sourceFace) throw new Error('Face does not exist');
   const normal = faceNormal(source, faceIndex);
   const center = scale(sourceFace.reduce<Vec3>((sum, index) => add(sum, source.vertices[index]), [0, 0, 0]), 1 / sourceFace.length);
   const vertices = source.vertices.map(vertex => [...vertex] as Vec3), vertexIds = [...source.vertexIds!];
-  const nextIdMesh = rebuildTopology(mesh);
+  const nextIdMesh = rebuildTopology(source);
   const beveled = sourceFace.map(index => {
     const p = source.vertices[index];
     const toCenter = add(center, scale(p, -1));
