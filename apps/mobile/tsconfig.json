@@ -29,7 +29,8 @@
     "typeRoots": [
       "./node_modules/@types",
       "../../node_modules/@types"
-    ]
+    ],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "**/*.ts",
