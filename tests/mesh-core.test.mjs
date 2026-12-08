@@ -25,22 +25,22 @@ test('face normal is unit length and points outward', () => {
 test('plane adjacency and boundaries are correct', () => {
   const plane = createPlaneMesh(); const topology = analyzeMesh(plane);
   assert.equal(plane.edges?.length, 4); assert.equal(topology.boundaryEdgeIds.length, 4);
-  assert.equal(topology.vertexToFaces.get(plane.vertexIds![0])?.length, 1);
-  assert.equal(topology.faceToEdges.get(plane.faceIds![0])?.length, 4);
+  assert.equal(topology.vertexToFaces.get(plane.vertexIds[0])?.length, 1);
+  assert.equal(topology.faceToEdges.get(plane.faceIds[0])?.length, 4);
 });
 
 test('edge and vertex creation maintains valid adjacency', () => {
   let mesh = rebuildTopology({ vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [] });
-  const result = addEdge(mesh, mesh.vertexIds![0], mesh.vertexIds![1]); mesh = result.mesh;
-  assert.equal(analyzeMesh(mesh).vertexToEdges.get(mesh.vertexIds![0])?.length, 1);
+  const result = addEdge(mesh, mesh.vertexIds[0], mesh.vertexIds[1]); mesh = result.mesh;
+  assert.equal(analyzeMesh(mesh).vertexToEdges.get(mesh.vertexIds[0])?.length, 1);
   const added = addVertex(mesh, [2, 0, 0]); mesh = added.mesh;
-  assert.ok(mesh.vertexIds!.includes(added.vertexId));
+  assert.ok(mesh.vertexIds.includes(added.vertexId));
   assert.equal(analyzeMesh(mesh).isolatedVertexIds.length, 2);
 });
 
 test('valid face creation links ordered vertex, edge, and face adjacency', () => {
   const mesh = createPlaneMesh();
-  const created = createFace({ vertices: [...mesh.vertices, [3, 0, 0]], faces: [], vertexIds: [...mesh.vertexIds!, 99], faceIds: [], edges: [], nextId: 100 }, [mesh.vertexIds![0], mesh.vertexIds![1], 99]);
+  const created = createFace({ vertices: [...mesh.vertices, [3, 0, 0]], faces: [], vertexIds: [...mesh.vertexIds, 99], faceIds: [], edges: [], nextId: 100 }, [mesh.vertexIds[0], mesh.vertexIds[1], 99]);
   validateMesh(created.mesh);
   assert.equal(created.mesh.faces.length, 1);
   assert.equal(buildTopology(created.mesh).faceToEdges.get(created.faceId)?.length, 3);
@@ -48,9 +48,9 @@ test('valid face creation links ordered vertex, edge, and face adjacency', () =>
 
 test('invalid faces and degenerate updates fail without mutating input', () => {
   const mesh = createPlaneMesh(); const original = JSON.stringify(mesh);
-  assert.throws(() => createFace(mesh, [mesh.vertexIds![0], mesh.vertexIds![0], mesh.vertexIds![1]]));
-  assert.throws(() => createFace(mesh, [mesh.vertexIds![0], 999, mesh.vertexIds![2]]));
-  assert.throws(() => updateVertexPosition(mesh, mesh.vertexIds![0], [NaN, 0, 0]));
+  assert.throws(() => createFace(mesh, [mesh.vertexIds[0], mesh.vertexIds[0], mesh.vertexIds[1]]));
+  assert.throws(() => createFace(mesh, [mesh.vertexIds[0], 999, mesh.vertexIds[2]]));
+  assert.throws(() => updateVertexPosition(mesh, mesh.vertexIds[0], [NaN, 0, 0]));
   assert.equal(JSON.stringify(mesh), original);
 });
 
@@ -69,23 +69,23 @@ test('disconnected components and isolated vertices are identified', () => {
   const mesh = rebuildTopology({ vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0], [20, 0, 0]], faces: [[0, 1, 2], [3, 4, 5]] });
   const topology = analyzeMesh(mesh);
   assert.equal(topology.connectedComponents.length, 3);
-  assert.deepEqual(topology.isolatedVertexIds, [mesh.vertexIds![6]]);
+  assert.deepEqual(topology.isolatedVertexIds, [mesh.vertexIds[6]]);
 });
 
 test('face, edge, and vertex deletion cleans topology safely', () => {
   const plane = createPlaneMesh();
-  const faceRemoved = removeFace(plane, plane.faceIds![0]);
+  const faceRemoved = removeFace(plane, plane.faceIds[0]);
   assert.equal(faceRemoved.faces.length, 0); assert.equal(faceRemoved.vertices.length, 4);
-  const edgeRemoved = removeEdge(plane, plane.edges![0].id);
+  const edgeRemoved = removeEdge(plane, plane.edges[0].id);
   assert.equal(edgeRemoved.faces.length, 0); assert.equal(edgeRemoved.edges?.length, 3);
-  const vertexRemoved = removeVertex(plane, plane.vertexIds![0]);
+  const vertexRemoved = removeVertex(plane, plane.vertexIds[0]);
   assert.equal(vertexRemoved.vertices.length, 3); assert.equal(vertexRemoved.faces.length, 0); validateMesh(vertexRemoved);
   assert.equal(removeOrphanedGeometry(faceRemoved).vertices.length, 0);
 });
 
 test('merge, subdivision, and existing face modeling operations change real topology', () => {
   const plane = createPlaneMesh();
-  const merged = mergeVertices(plane, plane.vertexIds![0], plane.vertexIds![1]);
+  const merged = mergeVertices(plane, plane.vertexIds[0], plane.vertexIds[1]);
   assert.equal(merged.vertices.length, 3); assert.equal(merged.faces.length, 0);
   const subdivided = subdivideMesh(createCubeMesh()); validateMesh(subdivided);
   assert.equal(subdivided.faces.length, 24); assert.ok(subdivided.vertices.length > 8);
@@ -100,6 +100,6 @@ test('merge, subdivision, and existing face modeling operations change real topo
 test('invalid operations fail without mutating source geometry', () => {
   const cube = createCubeMesh(), original = JSON.stringify(cube);
   assert.throws(() => extrudeFace(cube, 99, 1)); assert.throws(() => insetFace(cube, 0, 1));
-  assert.throws(() => addEdge(cube, cube.vertexIds![0], 999));
+  assert.throws(() => addEdge(cube, cube.vertexIds[0], 999));
   assert.equal(JSON.stringify(cube), original);
 });
