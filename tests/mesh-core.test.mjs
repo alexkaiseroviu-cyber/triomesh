@@ -80,7 +80,7 @@ test('face, edge, and vertex deletion cleans topology safely', () => {
   assert.equal(edgeRemoved.faces.length, 0); assert.equal(edgeRemoved.edges?.length, 3);
   const vertexRemoved = removeVertex(plane, plane.vertexIds[0]);
   assert.equal(vertexRemoved.vertices.length, 3); assert.equal(vertexRemoved.faces.length, 0); validateMesh(vertexRemoved);
-  assert.equal(removeOrphanedGeometry(faceRemoved).vertices.length, 0);
+  assert.equal(removeOrphanedGeometry(faceRemoved).vertices.length, 4); // Loose edges remain valid geometry after face deletion.
 });
 
 test('merge, subdivision, and existing face modeling operations change real topology', () => {
