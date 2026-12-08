@@ -120,3 +120,12 @@ export function insetFace(mesh: EditableMesh, faceIndex: number, amount: number)
   validateMesh(result);
   return result;
 }
+
+/** Simple face bevel: inset then extrude the new face by a small distance.
+ *  This is a first-pass professional modeling primitive; full edge bevel and
+ *  profile control remain future work. */
+export function bevelFace(mesh: EditableMesh, faceIndex: number, insetAmount = 0.12, extrudeDistance = 0.08): EditableMesh {
+  const inset = insetFace(mesh, faceIndex, insetAmount);
+  // The new face is the last face after inset.
+  return extrudeFace(inset, inset.faces.length - 1, extrudeDistance);
+}
