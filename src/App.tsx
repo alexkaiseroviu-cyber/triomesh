@@ -1,1 +1,356 @@
-RESTORED_CONTENT_PLACEHOLDER_FOR_LENGTH
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createCubeMesh, extrudeFace, insetFace, bevelFace, triangulateMesh, validateMesh, type EditableMesh } from './engine/mesh-core';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { Circle, Cone, Cuboid, Eye, EyeOff, Grid3X3, Layers3, Maximize2, Move3D, Plus, Rotate3D, Search, Settings2, SlidersHorizontal, Sparkles, Square, Undo2, Redo2, MousePointer2, Hand, Magnet, ChevronDown, PanelLeftClose, PanelRightClose, Camera, Save, Menu, Download } from 'lucide-react';
+
+type Vector3Tuple = [number, number, number];
+type Primitive = {
+  id: number; name: string; kind: 'box' | 'sphere' | 'cone'; visible: boolean; color: string;
+  position: Vector3Tuple; rotation: Vector3Tuple; scale: Vector3Tuple; mesh?: EditableMesh;
+};
+type Project = { schemaVersion: 1; name: string; objects: Primitive[]; selectedId: number };
+const STORAGE_KEY = 'triomesh.project.v1';
+function isEditableMesh(value: unknown): value is EditableMesh {
+  try { validateMesh(value as EditableMesh); return true; } catch { return false; }
+}
+const initialObjects: Primitive[] = [{ id: 1, name: 'Cube', kind: 'box', visible: true, color: '#A0A0A2', position: [0, 0.76, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }];
+const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+function isVector3(value: unknown): value is Vector3Tuple {
+  return Array.isArray(value) && value.length === 3 && value.every(item => typeof item === 'number' && Number.isFinite(item));
+}
+function isPrimitive(value: unknown): value is Primitive {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return Number.isSafeInteger(item.id) && typeof item.name === 'string' && item.name.length > 0 &&
+    (item.kind === 'box' || item.kind === 'sphere' || item.kind === 'cone') &&
+    typeof item.visible === 'boolean' && typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color) &&
+    isVector3(item.position) && isVector3(item.rotation) && isVector3(item.scale) &&
+    (item.mesh === undefined || isEditableMesh(item.mesh));
+}
+function isProject(value: unknown): value is Project {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  if (item.schemaVersion !== 1 || typeof item.name !== 'string' || !Array.isArray(item.objects) ||
+      !item.objects.every(isPrimitive)) return false;
+  const ids = item.objects.map(object => object.id);
+  return new Set(ids).size === ids.length &&
+    (item.objects.length === 0 || (Number.isSafeInteger(item.selectedId) && ids.includes(item.selectedId as number)));
+}
+function readProject(): Project | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isProject(parsed) ? parsed : null;
+  } catch { return null; }
+}
+
+function editableGeometry(mesh: EditableMesh): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(mesh.vertices.flatMap(vertex => [...vertex]), 3));
+  const indices = triangulateMesh(mesh); geometry.setIndex(indices); geometry.computeVertexNormals();
+  const triangleFaces: number[] = []; mesh.faces.forEach((face, faceIndex) => { for (let i = 1; i < face.length - 1; i++) triangleFaces.push(faceIndex); });
+  geometry.userData.triangleFaces = triangleFaces; geometry.userData.meshSignature = JSON.stringify(mesh);
+  return geometry;
+}
+
+function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransform, onTransformStart, onTransformEnd, editMode, selectedFace, onSelectFace }: {
+  objects: Primitive[]; onSelect: (id: number) => void; selectedId: number; tool: string; snapEnabled: boolean;
+  onTransform: (id: number, position: Vector3Tuple, rotation: Vector3Tuple, scale: Vector3Tuple) => void;
+  onTransformStart: () => void; onTransformEnd: () => void; editMode: boolean; selectedFace: number; onSelectFace: (face: number) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; faceOutline: THREE.Line | null; selectionOutline: THREE.BoxHelper | null; frame: number } | null>(null);
+  const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode });
+  callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode };
+
+  useEffect(() => {
+    if (!host.current) return;
+    const scene = new THREE.Scene(); scene.background = new THREE.Color('#000000');
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100); camera.position.set(5, 4, 7);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true;
+    host.current.appendChild(renderer.domElement);
+    const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.target.set(0, 0.6, 0);
+    scene.add(new THREE.HemisphereLight(0xcbd8ea, 0x343b45, 2));
+    const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(4, 8, 5); key.castShadow = true; scene.add(key);
+    const grid = new THREE.GridHelper(20, 40, '#3E4044', '#3E4044'); (grid.material as THREE.Material).transparent = true; (grid.material as THREE.Material).opacity = 0.72; scene.add(grid);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#3E4044', roughness: 1, metalness: 0 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.015; floor.receiveShadow = true; scene.add(floor);
+    const axes = new THREE.AxesHelper(1.5); (axes.material as THREE.Material[]).forEach((material, index) => { (material as THREE.LineBasicMaterial).color.set(['#CE7474', '#74BC66', '#4678B7'][index]); }); axes.position.set(-4.7, 0.01, -4.7); scene.add(axes);
+    const meshes = new Map<number, THREE.Mesh>();
+    let faceOutline: THREE.Line | null = null;
+    let selectionOutline: THREE.BoxHelper | null = null;
+    const gizmo = new TransformControls(camera, renderer.domElement);
+    scene.add(gizmo.getHelper());
+    gizmo.addEventListener('dragging-changed', event => {
+      orbit.enabled = !event.value;
+      if (event.value) callbacks.current.onTransformStart();
+      else callbacks.current.onTransformEnd();
+    });
+    gizmo.addEventListener('objectChange', () => {
+      const object = gizmo.object as THREE.Mesh | undefined;
+      if (!object) return;
+      const id = Number(object.userData.id);
+      callbacks.current.onTransform(id, [object.position.x, object.position.y, object.position.z],
+        [object.rotation.x, object.rotation.y, object.rotation.z], [object.scale.x, object.scale.y, object.scale.z]);
+    });
+    const resize = () => {
+      if (!host.current) return;
+      const width = host.current.clientWidth, height = host.current.clientHeight;
+      camera.aspect = width / Math.max(height, 1); camera.updateProjectionMatrix(); renderer.setSize(width, height);
+    };
+    const observer = new ResizeObserver(resize); observer.observe(host.current); resize();
+    const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2();
+    const click = (event: PointerEvent) => {
+      if (gizmo.dragging) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([...meshes.values()]);
+      if (hits[0]) {
+        if (callbacks.current.editMode && Number.isInteger(hits[0].faceIndex)) callbacks.current.onSelectFace(((hits[0].object as THREE.Mesh).geometry as THREE.BufferGeometry).userData.triangleFaces?.[hits[0].faceIndex!] ?? 0);
+        else callbacks.current.onSelect(Number(hits[0].object.userData.id));
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', click);
+    const animate = () => { orbit.update(); renderer.render(scene, camera); if (runtime.current) runtime.current.frame = requestAnimationFrame(animate); };
+    runtime.current = { scene, camera, renderer, orbit, gizmo, meshes, faceOutline, selectionOutline, frame: requestAnimationFrame(animate) };
+    return () => {
+      cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', click);
+      gizmo.detach(); gizmo.dispose(); orbit.dispose();
+      meshes.forEach(mesh => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); });
+      if (runtime.current?.faceOutline) { scene.remove(runtime.current.faceOutline); runtime.current.faceOutline.geometry.dispose(); (runtime.current.faceOutline.material as THREE.Material).dispose(); }
+      if (runtime.current?.selectionOutline) { scene.remove(runtime.current.selectionOutline); runtime.current.selectionOutline.geometry.dispose(); (runtime.current.selectionOutline.material as THREE.Material).dispose(); }
+      renderer.dispose(); host.current?.removeChild(renderer.domElement); runtime.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const current = runtime.current; if (!current) return;
+    const live = new Set(objects.map(object => object.id));
+    for (const [id, mesh] of current.meshes) if (!live.has(id)) {
+      current.scene.remove(mesh); mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); current.meshes.delete(id);
+    }
+    objects.forEach(object => {
+      let mesh = current.meshes.get(object.id);
+      if (!mesh) {
+        const geometry = object.mesh ? editableGeometry(object.mesh) : object.kind === 'sphere' ? new THREE.SphereGeometry(0.8, 48, 32) : object.kind === 'cone' ? new THREE.ConeGeometry(0.8, 1.5, 48) : new THREE.BoxGeometry(1.5, 1.5, 1.5);
+        mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: object.color, roughness: 0.42, metalness: 0.18 }));
+        mesh.castShadow = true; mesh.userData.id = object.id; current.scene.add(mesh); current.meshes.set(object.id, mesh);
+      }
+      if (object.mesh && mesh.geometry.userData.meshSignature !== JSON.stringify(object.mesh)) { mesh.geometry.dispose(); mesh.geometry = editableGeometry(object.mesh); }
+      mesh.visible = object.visible;
+      mesh.position.set(...object.position); mesh.rotation.set(...object.rotation); mesh.scale.set(...object.scale);
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      material.color.set(object.color); material.emissive.set(object.id === selectedId && !editMode ? '#E7395E' : '#000000'); material.emissiveIntensity = object.id === selectedId && !editMode ? 0.18 : 0;
+    });
+    if (current.faceOutline) { current.scene.remove(current.faceOutline); current.faceOutline.geometry.dispose(); (current.faceOutline.material as THREE.Material).dispose(); current.faceOutline = null; }
+    if (current.selectionOutline) { current.scene.remove(current.selectionOutline); current.selectionOutline.geometry.dispose(); (current.selectionOutline.material as THREE.Material).dispose(); current.selectionOutline = null; }
+    const selectedMesh = current.meshes.get(selectedId);
+    if (!editMode && selectedMesh?.visible) { current.selectionOutline = new THREE.BoxHelper(selectedMesh, '#E7395E'); (current.selectionOutline.material as THREE.LineBasicMaterial).depthTest = false; current.selectionOutline.renderOrder = 6; current.selectionOutline.update(); current.scene.add(current.selectionOutline); }
+    const activeObject = objects.find(object => object.id === selectedId);
+    const activeMesh = current.meshes.get(selectedId);
+    if (editMode && activeObject?.mesh && activeMesh?.visible && activeObject.mesh.faces[selectedFace]) {
+      const face = activeObject.mesh.faces[selectedFace];
+      const points = face.map(index => new THREE.Vector3(...activeObject.mesh!.vertices[index]));
+      points.push(points[0].clone());
+      current.faceOutline = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#E7395E', depthTest: false }));
+      current.faceOutline.position.copy(activeMesh.position); current.faceOutline.rotation.copy(activeMesh.rotation); current.faceOutline.scale.copy(activeMesh.scale);
+      current.faceOutline.renderOrder = 5; current.scene.add(current.faceOutline);
+    }
+  }, [objects, selectedId, editMode, selectedFace]);
+
+  useEffect(() => {
+    const current = runtime.current; if (!current) return;
+    const selectedMesh = current.meshes.get(selectedId);
+    if (editMode) current.gizmo.detach();
+    else if (selectedMesh && tool !== 'Select' && tool !== 'Hand') {
+      current.gizmo.attach(selectedMesh);
+      current.gizmo.setMode(tool === 'Move' ? 'translate' : tool === 'Rotate' ? 'rotate' : 'scale');
+      current.gizmo.setSpace('world');
+      current.gizmo.setTranslationSnap(snapEnabled ? 0.25 : null);
+      current.gizmo.setRotationSnap(snapEnabled ? Math.PI / 12 : null);
+      current.gizmo.setScaleSnap(snapEnabled ? 0.1 : null);
+    } else current.gizmo.detach();
+  }, [selectedId, tool, snapEnabled, editMode]);
+
+  return <div className="viewport-canvas" ref={host}>
+    <div className="viewport-label"><span className="live-dot" /> PERSPECTIVE <span className="label-divider" /> USER ORTHOGRAPHIC</div>
+    <div className="axis-widget"><span className="axis-y">Y</span><span className="axis-x">X</span><span className="axis-z">Z</span></div>
+    <div className="viewport-hint">Orbit <kbd>MMB</kbd><span>Pan <kbd>Shift + MMB</kbd></span><span>Zoom <kbd>Scroll</kbd></span></div>
+  </div>;
+}
+
+export default function App() {
+  const [project, setProject] = useState<Project>(() => readProject() ?? { schemaVersion: 1, name: 'Untitled Project', objects: initialObjects, selectedId: 1 });
+  const [objects, setObjects] = useState<Primitive[]>(project.objects);
+  const [selectedId, setSelectedId] = useState(project.selectedId);
+  const [tool, setTool] = useState('Select');
+  const [editMode, setEditMode] = useState(false);
+  const [selectedFace, setSelectedFace] = useState(0);
+  const [snapEnabled, setSnapEnabled] = useState(false);
+  const [workspace, setWorkspace] = useState('Modeling');
+  const [showOutliner, setShowOutliner] = useState(true);
+  const [showInspector, setShowInspector] = useState(true);
+  const [mobilePanel, setMobilePanel] = useState<'none' | 'scene' | 'properties'>('none');
+  const [saveState, setSaveState] = useState('All changes saved');
+  const history = useRef<{ past: { objects: Primitive[]; selectedId: number }[]; future: { objects: Primitive[]; selectedId: number }[] }>({ past: [], future: [] });
+  const dragSnapshot = useRef(false);
+  const selected = objects.find(object => object.id === selectedId) ?? objects[0];
+
+  const snapshot = useCallback(() => ({ objects: clone(objects), selectedId }), [objects, selectedId]);
+  const recordHistory = useCallback(() => {
+    history.current.past.push(snapshot());
+    if (history.current.past.length > 100) history.current.past.shift();
+    history.current.future = [];
+  }, [snapshot]);
+  const applyObjects = useCallback((next: Primitive[], nextSelected = selectedId) => {
+    setObjects(next); setSelectedId(nextSelected);
+  }, [selectedId]);
+
+  const addObject = (kind: Primitive['kind']) => {
+    recordHistory();
+    const id = Math.max(0, ...objects.map(object => object.id)) + 1;
+    const baseName = kind === 'box' ? 'Cube' : kind === 'sphere' ? 'Sphere' : 'Cone';
+    const name = objects.some(object => object.name === baseName) ? baseName + '.' + String(id).padStart(3, '0') : baseName;
+    const next = [...objects, { id, name, kind, visible: true, color: '#A0A0A2', position: [0, 0.76, 0] as Vector3Tuple, rotation: [0, 0, 0] as Vector3Tuple, scale: [1, 1, 1] as Vector3Tuple }];
+    applyObjects(next, id);
+  };
+  const updateObject = (id: number, patch: Partial<Primitive>) => {
+    if (!objects.some(object => object.id === id)) return;
+    recordHistory();
+    setObjects(items => items.map(object => object.id === id ? { ...object, ...patch } : object));
+  };
+  const updateSelected = (patch: Partial<Primitive>) => {
+    if (selected) updateObject(selected.id, patch);
+  };
+  const updateVector = (key: 'position' | 'rotation' | 'scale', axis: number, value: number) => {
+    if (!selected || !Number.isFinite(value)) return;
+    const next = [...selected[key]] as Vector3Tuple; next[axis] = value;
+    updateSelected({ [key]: next });
+  };
+  const ensureEditableMesh = () => {
+    if (!selected) return;
+    if (selected.kind !== 'box') { setSaveState('Edit Mode currently supports cube meshes.'); return; }
+    if (!selected.mesh) { recordHistory(); setObjects(items => items.map(item => item.id === selected.id ? { ...item, mesh: createCubeMesh(1.5) } : item)); }
+    setSelectedFace(0); setEditMode(true);
+  };
+  const applyFaceOperation = (operation: 'extrude' | 'inset' | 'bevel') => {
+    if (!selected?.mesh) return;
+    try {
+      recordHistory();
+      const nextMesh = operation === 'extrude' ? extrudeFace(selected.mesh, selectedFace, 0.35) : operation === 'inset' ? insetFace(selected.mesh, selectedFace, 0.18) : bevelFace(selected.mesh, selectedFace, 0.12, 0.08);
+      setObjects(items => items.map(item => item.id === selected.id ? { ...item, mesh: nextMesh } : item));
+      setSelectedFace(nextMesh.faces.length - 1); setSaveState(operation === 'extrude' ? 'Face extruded' : operation === 'inset' ? 'Face inset' : 'Face beveled');
+    } catch { setSaveState('Mesh operation failed — invalid face topology'); }
+  };
+
+  const handleTransform = useCallback((id: number, position: Vector3Tuple, rotation: Vector3Tuple, scale: Vector3Tuple) => {
+    setObjects(items => items.map(object => object.id === id ? { ...object, position, rotation, scale } : object));
+  }, []);
+  const startTransform = useCallback(() => {
+    if (!dragSnapshot.current) { recordHistory(); dragSnapshot.current = true; }
+  }, [recordHistory]);
+  const endTransform = useCallback(() => { dragSnapshot.current = false; }, []);
+
+  const undo = useCallback(() => {
+    const previous = history.current.past.pop(); if (!previous) return;
+    history.current.future.push(snapshot()); applyObjects(clone(previous.objects), previous.selectedId);
+  }, [applyObjects, snapshot]);
+  const redo = useCallback(() => {
+    const next = history.current.future.pop(); if (!next) return;
+    history.current.past.push(snapshot()); applyObjects(clone(next.objects), next.selectedId);
+  }, [applyObjects, snapshot]);
+
+  useEffect(() => {
+    const nextProject = { schemaVersion: 1 as const, name: project.name, objects, selectedId };
+    setProject(nextProject);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(nextProject)); setSaveState('Autosaved locally'); }
+    catch { setSaveState('Local storage unavailable'); }
+  }, [objects, selectedId, project.name]);
+
+  const saveProject = () => {
+    const payload = { schemaVersion: 1 as const, name: project.name, objects, selectedId };
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); setSaveState('Saved on this device'); }
+    catch { setSaveState('Save failed — storage unavailable'); }
+  };
+  const exportProject = () => {
+    const payload = { schemaVersion: 1, name: project.name, objects, selectedId };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'triomesh-project.json'; anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
+      if (event.key === 'g' && !(event.target instanceof HTMLInputElement)) setTool('Move');
+      if (event.key === 'r' && !(event.target instanceof HTMLInputElement)) setTool('Rotate');
+      if (event.key === 's' && !(event.target instanceof HTMLInputElement)) setTool('Scale');
+      if ((event.key === 'Delete' || event.key === 'Backspace') && !(event.target instanceof HTMLInputElement) && selected) {
+        event.preventDefault();
+        recordHistory();
+        const remaining = objects.filter(object => object.id !== selected.id);
+        applyObjects(remaining, remaining[0]?.id ?? 0);
+      }
+      if (event.key === 'Escape') setTool('Select');
+    };
+    window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo, selected, objects, recordHistory, applyObjects]);
+
+  const importProject = (file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed: unknown = JSON.parse(String(reader.result));
+        if (!isProject(parsed)) throw new Error('Invalid project');
+        recordHistory();
+        const nextSelected = parsed.objects.some(object => object.id === parsed.selectedId)
+          ? parsed.selectedId : (parsed.objects[0]?.id ?? 0);
+        applyObjects(parsed.objects, nextSelected);
+        setProject(current => ({ ...current, name: parsed.name || 'Imported Project' }));
+      } catch { setSaveState('Import failed — invalid project file'); }
+    };
+    reader.readAsText(file);
+  };
+
+  return <main className="app-shell">
+    <header className="topbar">
+      <div className="brand"><div className="brand-mark"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 3.5 31.5 27H4.5L18 3.5Z" /><path d="m18 3.5 0 15.1 13.5 8.4M18 18.6 4.5 27" /></svg></div><span className="brand-name">TRIO<span>MESH</span></span><span className="brand-divider" /><span className="project-name">{project.name} <ChevronDown size={13}/></span></div>
+      <div className="topbar-center"><span className="save-state"><span/> {saveState}</span></div>
+      <div className="topbar-actions">
+        <button className="icon-button" title="Undo (Ctrl/Cmd+Z)" onClick={undo} disabled={!history.current.past.length}><Undo2 size={17}/></button>
+        <button className="icon-button" title="Redo (Ctrl/Cmd+Shift+Z)" onClick={redo} disabled={!history.current.future.length}><Redo2 size={17}/></button>
+        <span className="top-divider"/>
+        <button className="icon-button" title="Save project locally" onClick={saveProject}><Save size={16}/></button>
+        <button className="icon-button" title="Export project JSON" onClick={exportProject}><Download size={16}/></button>
+        <label className="icon-button import-button" title="Import project JSON"><input type="file" accept="application/json,.json" onChange={event => importProject(event.target.files?.[0])}/><Download size={16}/></label>
+        <button className="share-button"><Sparkles size={14}/> Studio tools</button><button className="avatar">K</button>
+      </div>
+    </header>
+    <nav className="workspace-bar"><div className="workspace-tabs">{['Modeling','Sculpt','UV Editing','Materials','Rig & Animate','Rendering'].map(name=><button key={name} className={workspace===name?'workspace-tab active':'workspace-tab'} onClick={()=>setWorkspace(name)}>{name}</button>)}</div><div className="workspace-right"><span className="scene-label">SCENE 01</span><button className="icon-button compact" onClick={()=>setShowOutliner(!showOutliner)} title="Toggle outliner"><PanelLeftClose size={16}/></button><button className="icon-button compact" onClick={()=>setShowInspector(!showInspector)} title="Toggle inspector"><PanelRightClose size={16}/></button></div></nav>
+    <section className="work-area">
+      <aside className="tool-rail">
+        {[{name:'Select',icon:MousePointer2},{name:'Move',icon:Move3D},{name:'Rotate',icon:Rotate3D},{name:'Scale',icon:Maximize2},{name:'Hand',icon:Hand}].map(({name,icon:Icon})=><button key={name} className={tool===name?'rail-tool active':'rail-tool'} onClick={()=>setTool(name)} title={name}><Icon size={18}/></button>)}
+        <div className="rail-separator"/><button className={snapEnabled?'rail-tool active':'rail-tool'} title={snapEnabled?'Disable transform snapping':'Enable transform snapping'} aria-pressed={snapEnabled} onClick={()=>setSnapEnabled(value=>!value)}><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Settings"><Settings2 size={18}/></button>
+      </aside>
+      {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><div className="outliner-search"><Search size={13}/><span>Search objects</span><kbd>/</kbd></div><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>setSelectedId(object.id)}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateObject(object.id,{visible:!object.visible});}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
+      <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span><ChevronDown size={12}/></div><div className="viewport-actions">{editMode&&<><button className="viewport-action active" onClick={()=>applyFaceOperation('extrude')}>Extrude</button><button className="viewport-action active" onClick={()=>applyFaceOperation('inset')}>Inset</button><button className="viewport-action active" onClick={()=>applyFaceOperation('bevel')}>Bevel</button></>}<button className="viewport-action active"><Square size={14}/></button><button className="viewport-action"><Grid3X3 size={14}/></button><button className="viewport-action"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} snapEnabled={snapEnabled} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform} editMode={editMode} selectedFace={selectedFace} onSelectFace={setSelectedFace}/><div className="viewport-status"><button className="mode-switch" onClick={()=>editMode?setEditMode(false):ensureEditableMesh()}>{editMode?'EDIT MODE · Return to Object':'OBJECT MODE · Enter Edit'}</button><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
+      {showInspector && <aside className="inspector panel"><div className="inspector-tabs"><button className="inspector-tab active"><SlidersHorizontal size={14}/> Properties</button><button className="inspector-tab" title="Modifier stack is not implemented yet"><Layers3 size={14}/> Modifiers</button></div><div className="inspector-content">
+        <div className="selected-object"><div className="selected-object-icon"><Cuboid size={18}/></div><div><strong>{selected?.name ?? 'No object'}</strong><span>Mesh Object</span></div><button className="small-icon" onClick={()=>{if(!selected)return;recordHistory();applyObjects(objects.filter(object=>object.id!==selected.id),objects.find(object=>object.id!==selected.id)?.id ?? 0);}} title="Delete selected object"><Menu size={15}/></button></div>
+        {selected && <><section className="property-section"><div className="section-title"><ChevronDown size={13}/> TRANSFORM</div>
+          {([{key:'position',label:'Location',unit:''},{key:'rotation',label:'Rotation',unit:'°'},{key:'scale',label:'Scale',unit:''}] as const).map(({key,label})=><div className="property-row" key={key}><label>{label}</label><div className="triple-input">{selected[key].map((value,axis)=><span key={axis}><i>{'XYZ'[axis]}</i><input type="number" step={key==='rotation'?1:0.1} value={key==='rotation'?(value*180/Math.PI).toFixed(1):value.toFixed(3)} onChange={event=>updateVector(key,axis,key==='rotation'?Number(event.target.value)*Math.PI/180:Number(event.target.value))}/></span>)}</div></div>)}
+        </section><section className="property-section"><div className="section-title"><ChevronDown size={13}/> DISPLAY</div><div className="property-row"><label>Viewport color</label><input className="color-input" type="color" value={selected.color} onChange={event=>updateSelected({color:event.target.value})}/></div><div className="property-row"><label>Visibility</label><button className={selected.visible?'toggle on':'toggle'} onClick={()=>updateSelected({visible:!selected.visible})}><span/></button></div></section><section className="property-section"><div className="section-title"><ChevronDown size={13}/> OBJECT DATA</div><div className="data-line"><span>Type</span><b>{selected.kind.toUpperCase()}</b></div><div className="data-line"><span>Scale mode</span><b>LOCAL VALUES</b></div></section></>}
+      </div></aside>}
+    </section>
+    <footer className="bottom-bar"><div className="bottom-left"><span className="mode-pill">EDITABLE WORKSPACE</span><span>Scene Collection</span></div><div className="bottom-center"><button onClick={()=>addObject('box')}><Plus size={14}/> Add Cube</button><button onClick={()=>addObject('sphere')}><Circle size={13}/> Sphere</button><button onClick={()=>addObject('cone')}><Cone size={13}/> Cone</button></div><div className="bottom-right"><span>Ready</span><span className="bottom-sep"/><span>30 FPS target</span></div></footer>
+    <nav className="mobile-nav"><button onClick={()=>setMobilePanel('scene')}><Layers3 size={18}/>Scene</button><button className="mobile-add" onClick={()=>addObject('box')}><Plus size={19}/></button><button onClick={()=>setMobilePanel('properties')}><SlidersHorizontal size={18}/>Properties</button></nav>
+    {mobilePanel!=='none'&&<div className="mobile-sheet"><div className="sheet-head"><strong>{mobilePanel==='scene'?'Scene hierarchy':'Object properties'}</strong><button onClick={()=>setMobilePanel('none')}>Close</button></div>{mobilePanel==='scene'?objects.map(object=><button className="sheet-row" key={object.id} onClick={()=>{setSelectedId(object.id);setMobilePanel('none')}}>{object.name}</button>):selected?<div className="sheet-row">{selected.name} · {selected.kind} · Location {selected.position.map(value=>value.toFixed(2)).join(', ')}</div>:<div className="sheet-row">No object selected</div>}</div>}
+  </main>;
+}
