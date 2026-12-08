@@ -139,9 +139,17 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     return () => {
       cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', onPointerDown); renderer.domElement.removeEventListener('pointerup', onPointerUp); renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       gizmo.detach(); gizmo.dispose(); orbit.dispose();
-      meshes.forEach(mesh => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); });
-      if (runtime.current?.faceOutline) { scene.remove(runtime.current.faceOutline); runtime.current.faceOutline.geometry.dispose(); (runtime.current.faceOutline.material as THREE.Material).dispose(); }
-      if (runtime.current?.selectionOutline) { scene.remove(runtime.current.selectionOutline); runtime.current.selectionOutline.geometry.dispose(); (runtime.current.selectionOutline.material as THREE.Material).dispose(); }
+      // Dispose every scene-owned GPU resource, including static grid/floor/axis
+      // helpers, not only object meshes. This prevents leaks on workspace remounts.
+      scene.traverse(object => {
+        const resource = object as THREE.Object3D & {
+          geometry?: THREE.BufferGeometry;
+          material?: THREE.Material | THREE.Material[];
+        };
+        resource.geometry?.dispose();
+        if (Array.isArray(resource.material)) resource.material.forEach(material => material.dispose());
+        else resource.material?.dispose();
+      });
       renderer.dispose(); host.current?.removeChild(renderer.domElement); runtime.current = null;
     };
   }, []);
