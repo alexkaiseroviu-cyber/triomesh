@@ -51,7 +51,7 @@ test('interior edge dissolve merges exactly two adjacent faces', () => {
 test('vertex merge uses configurable distance without mutating input', () => {
   const mesh = createPlaneMesh();
   const original = JSON.stringify(mesh);
-  const source = { ...mesh, vertices: [...mesh.vertices, [0, 0, 0.01]] };
+  const source = { vertices: [...mesh.vertices, [0, 0, 0.01]], faces: mesh.faces.map(face => [...face]) };
   const result = mergeVerticesWithinDistance(source, 0.02);
   validateMesh(result);
   assert.equal(result.vertices.length, 4);
