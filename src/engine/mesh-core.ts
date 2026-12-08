@@ -340,20 +340,31 @@ export function removeOrphanedGeometry(mesh: EditableMesh): EditableMesh {
 export function mergeVertices(mesh: EditableMesh, keepVertexId: number, mergeVertexId: number): EditableMesh {
   validateMesh(mesh);
   if (keepVertexId === mergeVertexId) throw new Error('Choose two different vertices to merge');
-  const keepIndex = mesh.vertexIds!.indexOf(keepVertexId), mergeIndex = mesh.vertexIds!.indexOf(mergeVertexId);
+  // Normalize legacy meshes before using stable IDs.
+  const source = rebuildTopology(mesh);
+  const keepIndex = source.vertexIds!.indexOf(keepVertexId), mergeIndex = source.vertexIds!.indexOf(mergeVertexId);
   if (keepIndex < 0 || mergeIndex < 0) throw new Error('Vertex does not exist');
-  const vertices = mesh.vertices.filter((_vertex, index) => index !== mergeIndex).map(vertex => [...vertex] as Vec3);
-  const oldToNew = new Map<number, number>();
-  let nextIndex = 0;
-  mesh.vertices.forEach((_vertex, index) => { if (index === mergeIndex) oldToNew.set(index, oldToNew.get(keepIndex)!); else { oldToNew.set(index, nextIndex); nextIndex++; } });
+
+  const mergedIndex = keepIndex < mergeIndex ? keepIndex : keepIndex - 1;
+  const vertices = source.vertices.filter((_vertex, index) => index !== mergeIndex).map(vertex => [...vertex] as Vec3);
+  const mapIndex = (index: number): number => index === mergeIndex ? mergedIndex : index < mergeIndex ? index : index - 1;
   const faces: MeshFace[] = [], faceIds: number[] = [];
-  mesh.faces.forEach((face, index) => {
-    const mapped = face.map(vertexIndex => vertexIndex === mergeIndex ? oldToNew.get(keepIndex)! : oldToNew.get(vertexIndex)!);
-    if (new Set(mapped).size >= 3) { faces.push(mapped); faceIds.push(mesh.faceIds![index]); }
+  source.faces.forEach((face, index) => {
+    const mapped = face.map(mapIndex);
+    // A face collapsed by the merge is removed rather than left degenerate.
+    if (new Set(mapped).size >= 3 && new Set(mapped).size === mapped.length) {
+      faces.push(mapped);
+      faceIds.push(source.faceIds![index]);
+    }
   });
-  const vertexIds = mesh.vertexIds!.filter(id => id !== mergeVertexId);
-  const edges = mesh.edges!.filter(edge => !edge.vertexIds.includes(mergeVertexId)).map(edge => ({ ...edge, vertexIds: [...edge.vertexIds] as [number, number] }));
-  return finalize(vertices, faces, mesh, vertexIds, faceIds, edges);
+
+  const vertexIds = source.vertexIds!.filter(id => id !== mergeVertexId);
+  const edges = (source.edges ?? []).flatMap(edge => {
+    const a = edge.vertexIds[0] === mergeVertexId ? keepVertexId : edge.vertexIds[0];
+    const b = edge.vertexIds[1] === mergeVertexId ? keepVertexId : edge.vertexIds[1];
+    return a === b ? [] : [{ ...edge, vertexIds: [a, b] as [number, number] }];
+  });
+  return finalize(vertices, faces, source, vertexIds, faceIds, edges);
 }
 
 export { extrudeFace, insetFace, bevelFace, subdivideMesh } from './mesh-ops';
