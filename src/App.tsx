@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createCubeMesh, extrudeFace, insetFace, bevelFace, triangulateMesh, validateMesh, type EditableMesh } from './engine/mesh-core';
+import { createCubeMesh, extrudeFace, insetFace, bevelFace, validateMesh, type EditableMesh } from './engine/mesh-core';
+import { triangulateConcaveMesh } from './engine/mesh-editing';
 import * as THREE from 'three';
 import { emitFeedback, readFeedbackPreferences, saveFeedbackPreferences, type FeedbackPreferences } from './feedback';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -52,7 +53,7 @@ function readProject(): Project | null {
 function editableGeometry(mesh: EditableMesh): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(mesh.vertices.flatMap(vertex => [...vertex]), 3));
-  const indices = triangulateMesh(mesh); geometry.setIndex(indices); geometry.computeVertexNormals();
+  const indices = triangulateConcaveMesh(mesh); geometry.setIndex(indices); geometry.computeVertexNormals();
   const triangleFaces: number[] = []; mesh.faces.forEach((face, faceIndex) => { for (let i = 1; i < face.length - 1; i++) triangleFaces.push(faceIndex); });
   geometry.userData.triangleFaces = triangleFaces; geometry.userData.meshSignature = JSON.stringify(mesh);
   return geometry;
