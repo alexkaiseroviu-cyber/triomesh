@@ -105,14 +105,17 @@ test('invalid operations fail without mutating source geometry', () => {
 });
 
 
-test('vertex merge remaps correctly in either index order and preserves unrelated edges', () => {
-  const source = rebuildTopology({
+test('vertex merge remaps both index orders and preserves unrelated edges', () => {
+  let source = rebuildTopology({
     vertices: [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]],
     faces: [],
   });
+  source = addEdge(source, source.vertexIds[0], source.vertexIds[1]).mesh;
+  source = addEdge(source, source.vertexIds[2], source.vertexIds[3]).mesh;
   const forward = mergeVertices(source, source.vertexIds[0], source.vertexIds[2]);
   assert.equal(forward.vertices.length, 3);
-  assert.equal(forward.edges?.length, 0);
+  assert.equal(forward.edges?.length, 2);
+  assert.ok(forward.edges?.some(edge => edge.vertexIds.includes(source.vertexIds[0]) && edge.vertexIds.includes(source.vertexIds[3])));
 
   const reverse = mergeVertices(source, source.vertexIds[3], source.vertexIds[1]);
   assert.equal(reverse.vertices.length, 3);
@@ -127,4 +130,24 @@ test('legacy meshes receive stable IDs before topology mutation', () => {
   assert.equal(added.mesh.vertices.length, 4);
   assert.ok(added.mesh.vertexIds.includes(added.vertexId));
   validateMesh(added.mesh);
+});
+
+
+test('legacy meshes are normalized by every public mutation path', () => {
+  const legacy = { vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]] };
+  const normalized = rebuildTopology(legacy);
+  assert.equal(removeFace(legacy, normalized.faceIds[0]).faces.length, 0);
+  assert.equal(removeVertex(legacy, normalized.vertexIds[0]).vertices.length, 2);
+  const moved = updateVertexPosition(legacy, normalized.vertexIds[0], [0, 0, 1]);
+  assert.deepEqual(moved.vertices[0], [0, 0, 1]);
+  assert.equal(removeOrphanedGeometry(legacy).vertices.length, 3);
+  validateMesh(extrudeFace(legacy, 0, 0.25));
+  validateMesh(insetFace(legacy, 0, 0.15));
+  validateMesh(bevelFace(legacy, 0, 0.1, 0.05));
+});
+
+test('stable IDs must be positive and globally unique', () => {
+  const mesh = createPlaneMesh();
+  assert.throws(() => validateMesh({ ...mesh, vertexIds: [-1, 2, 3, 4] }));
+  assert.throws(() => validateMesh({ ...mesh, faceIds: [mesh.vertexIds[0]] }));
 });
