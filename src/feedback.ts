@@ -27,6 +27,11 @@ const PATTERNS: Record<FeedbackKind, number | number[]> = {
 };
 
 let audioContext: AudioContext | null = null;
+let nativeHapticHandler: ((kind: FeedbackKind, intensity: number) => Promise<void>) | undefined;
+
+export function setNativeHapticHandler(handler?: (kind: FeedbackKind, intensity: number) => Promise<void>): void {
+  nativeHapticHandler = handler;
+}
 let preferences: FeedbackPreferences = { ...DEFAULTS };
 
 export function readFeedbackPreferences(): FeedbackPreferences {
@@ -98,12 +103,16 @@ function playSound(kind: FeedbackKind, volume: number): void {
 
 export function emitFeedback(kind: FeedbackKind): void {
   if (typeof window === 'undefined') return;
-  if (preferences.hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-    const pattern = PATTERNS[kind];
-    const scaled = Array.isArray(pattern)
-      ? pattern.map(value => Math.max(1, Math.round(value * preferences.hapticIntensity)))
-      : Math.max(1, Math.round(pattern * preferences.hapticIntensity));
-    try { navigator.vibrate(scaled); } catch { /* Device does not expose vibration control. */ }
+  if (preferences.hapticsEnabled) {
+    if (nativeHapticHandler) {
+      void nativeHapticHandler(kind, preferences.hapticIntensity).catch(() => { /* Native haptics may be unavailable on the current device. */ });
+    } else if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      const pattern = PATTERNS[kind];
+      const scaled = Array.isArray(pattern)
+        ? pattern.map(value => Math.max(1, Math.round(value * preferences.hapticIntensity)))
+        : Math.max(1, Math.round(pattern * preferences.hapticIntensity));
+      try { navigator.vibrate(scaled); } catch { /* Device does not expose vibration control. */ }
+    }
   }
   if (preferences.soundsEnabled && preferences.soundVolume > 0) playSound(kind, preferences.soundVolume);
 }
