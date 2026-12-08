@@ -27,10 +27,10 @@ export type MeshTopology = {
   isolatedVertexIds: number[];
 };
 
-const EPSILON = 1e-8;
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const EPSILON = 1e-8;
+export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a: Vec3, amount: number): Vec3 => [a[0] * amount, a[1] * amount, a[2] * amount];
+export const scale = (a: Vec3, amount: number): Vec3 => [a[0] * amount, a[1] * amount, a[2] * amount];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const length = (a: Vec3): number => Math.sqrt(dot(a, a));
@@ -39,7 +39,7 @@ const normalize = (a: Vec3): Vec3 => {
   if (magnitude < EPSILON) throw new Error('Cannot normalize a zero-length vector');
   return scale(a, 1 / magnitude);
 };
-const edgeKey = (a: number, b: number): string => a < b ? `${a}:${b}` : `${b}:${a}`;
+export const edgeKey = (a: number, b: number): string => a < b ? `${a}:${b}` : `${b}:${a}`;
 const cloneMesh = (mesh: EditableMesh): EditableMesh => ({
   vertices: mesh.vertices.map(vertex => [...vertex] as Vec3),
   faces: mesh.faces.map(face => [...face]),
@@ -49,7 +49,7 @@ const cloneMesh = (mesh: EditableMesh): EditableMesh => ({
   ...(mesh.nextId !== undefined ? { nextId: mesh.nextId } : {}),
 });
 
-function allocateId(mesh: EditableMesh): number {
+export function allocateId(mesh: EditableMesh): number {
   const ids = [...(mesh.vertexIds ?? []), ...(mesh.faceIds ?? []), ...(mesh.edges ?? []).map(edge => edge.id)];
   const id = Math.max(mesh.nextId ?? 1, ...ids.map(value => value + 1), 1);
   mesh.nextId = id + 1;
@@ -242,7 +242,7 @@ export function triangulateMesh(mesh: EditableMesh): number[] {
   return triangles;
 }
 
-function finalize(vertices: Vec3[], faces: MeshFace[], source: EditableMesh, vertexIds?: number[], faceIds?: number[], edges?: MeshEdge[]): EditableMesh {
+export function finalize(vertices: Vec3[], faces: MeshFace[], source: EditableMesh, vertexIds?: number[], faceIds?: number[], edges?: MeshEdge[]): EditableMesh {
   const result = rebuildTopology({ vertices, faces, vertexIds: vertexIds ?? source.vertexIds, faceIds, edges: edges ?? source.edges, nextId: source.nextId });
   validateMesh(result);
   return result;
@@ -355,3 +355,5 @@ export function mergeVertices(mesh: EditableMesh, keepVertexId: number, mergeVer
   const edges = mesh.edges!.filter(edge => !edge.vertexIds.includes(mergeVertexId)).map(edge => ({ ...edge, vertexIds: [...edge.vertexIds] as [number, number] }));
   return finalize(vertices, faces, mesh, vertexIds, faceIds, edges);
 }
+
+export { extrudeFace, insetFace, bevelFace, subdivideMesh } from './mesh-ops';
