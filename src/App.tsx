@@ -106,9 +106,20 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     };
     const observer = new ResizeObserver(resize); observer.observe(host.current); resize();
     const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2();
-    const click = (event: PointerEvent) => {
-      if (gizmo.dragging) return;
+    let pointerStart: { id: number; x: number; y: number; button: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0 || gizmo.dragging) { pointerStart = null; return; }
+      pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY, button: event.button };
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      const start = pointerStart;
+      pointerStart = null;
+      if (!start || start.id !== event.pointerId || start.button !== 0 || gizmo.dragging) return;
+      // OrbitControls uses pointer movement for camera navigation. Only a short
+      // primary-pointer tap is an object/face selection.
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
       const rect = renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
@@ -118,11 +129,14 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
         else { callbacks.current.onSelect(Number(hits[0].object.userData.id)); emitFeedback('selection'); }
       }
     };
-    renderer.domElement.addEventListener('pointerdown', click);
+    const onPointerCancel = () => { pointerStart = null; };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerCancel);
     const animate = () => { orbit.update(); renderer.render(scene, camera); if (runtime.current) runtime.current.frame = requestAnimationFrame(animate); };
     runtime.current = { scene, camera, renderer, orbit, gizmo, meshes, faceOutline, selectionOutline, frame: requestAnimationFrame(animate) };
     return () => {
-      cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', click);
+      cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', onPointerDown); renderer.domElement.removeEventListener('pointerup', onPointerUp); renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       gizmo.detach(); gizmo.dispose(); orbit.dispose();
       meshes.forEach(mesh => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); });
       if (runtime.current?.faceOutline) { scene.remove(runtime.current.faceOutline); runtime.current.faceOutline.geometry.dispose(); (runtime.current.faceOutline.material as THREE.Material).dispose(); }
