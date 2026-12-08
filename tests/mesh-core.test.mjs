@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCubeMesh, extrudeFace, faceNormal, insetFace, triangulateMesh, validateMesh } from '../src/engine/mesh-core.ts';
+import { createCubeMesh, extrudeFace, faceNormal, insetFace, bevelFace, triangulateMesh, validateMesh } from '../src/engine/mesh-core.ts';
 
 test('cube has a valid closed six-face topology', () => {
   const cube = createCubeMesh();
@@ -39,4 +39,11 @@ test('invalid operations fail without mutating source geometry', () => {
   assert.throws(() => insetFace(cube, 0, 1));
   assert.equal(cube.vertices.length, 8);
   assert.equal(cube.faces.length, 6);
+});
+
+test('bevelFace produces a valid denser mesh', () => {
+  const result = bevelFace(createCubeMesh(), 0, 0.15, 0.1);
+  validateMesh(result);
+  assert.ok(result.vertices.length > 8);
+  assert.ok(result.faces.length > 6);
 });

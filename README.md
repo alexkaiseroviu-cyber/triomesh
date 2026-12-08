@@ -13,7 +13,7 @@ The repository currently contains the first interactive studio shell:
 - Polygon mesh topology core with validated face normals, triangulation, face extrusion and face inset operations
 - Built-in Node test suite for mesh topology and modeling operation invariants
 - Inspector foundation with display and mesh metadata
-- TRIOMESH Graphite Studio visual system
+- TRIOMESH Neutral / Violet Studio visual system
 
 ## Expo mobile application
 
