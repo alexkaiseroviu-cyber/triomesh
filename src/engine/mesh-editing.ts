@@ -2,16 +2,14 @@ import {
   type EditableMesh,
   type MeshFace,
   type Vec3,
-  analyzeMesh,
   buildTopology,
   edgeKey,
   faceNormal,
   finalize,
   rebuildTopology,
   validateMesh,
-  add,
-  scale,
   allocateId,
+  mergeVertices,
 } from './mesh-core.ts';
 
 export type ElementMode = 'vertex' | 'edge' | 'face';
@@ -31,7 +29,7 @@ export function clearElementSelection(selection: ElementSelection): ElementSelec
   return { mode: selection.mode, ids: new Set() };
 }
 
-export function switchElementMode(selection: ElementSelection, mode: ElementMode): ElementSelection {
+export function switchElementMode(_selection: ElementSelection, mode: ElementMode): ElementSelection {
   return { mode, ids: new Set() };
 }
 
@@ -59,7 +57,6 @@ export function mergeVerticesWithinDistance(mesh: EditableMesh, distance: number
       const p = result.vertices[a], q = result.vertices[b];
       if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= distance) {
         const keep = result.vertexIds![a], remove = result.vertexIds![b];
-        const { mergeVertices } = requireMerge();
         result = mergeVertices(result, keep, remove); changed = true; break;
       }
     }
@@ -67,19 +64,6 @@ export function mergeVerticesWithinDistance(mesh: EditableMesh, distance: number
   return result;
 }
 
-// Avoid a circular public export dependency while keeping this module usable from Expo's ESM bundler.
-function requireMerge(): { mergeVertices: (mesh: EditableMesh, keep: number, remove: number) => EditableMesh } {
-  return { mergeVertices: (mesh, keep, remove) => {
-    const source = rebuildTopology(mesh), keepIndex = source.vertexIds!.indexOf(keep), removeIndex = source.vertexIds!.indexOf(remove);
-    if (keepIndex < 0 || removeIndex < 0 || keep === remove) throw new Error('Vertices do not exist');
-    const vertices = source.vertices.filter((_v, i) => i !== removeIndex).map(v => [...v] as Vec3);
-    const map = (i: number) => i === removeIndex ? (keepIndex < removeIndex ? keepIndex : keepIndex - 1) : i < removeIndex ? i : i - 1;
-    const faces: MeshFace[] = []; const faceIds: number[] = [];
-    source.faces.forEach((face, i) => { const mapped = face.map(index => index === removeIndex ? (keepIndex < removeIndex ? keepIndex : keepIndex - 1) : map(index)); if (new Set(mapped).size >= 3) { faces.push(mapped); faceIds.push(source.faceIds![i]); } });
-    const edges = source.edges!.flatMap(edge => { const a = edge.vertexIds[0] === remove ? keep : edge.vertexIds[0]; const b = edge.vertexIds[1] === remove ? keep : edge.vertexIds[1]; return a === b ? [] : [{ ...edge, vertexIds: [a, b] as [number, number] }]; });
-    return finalize(vertices, faces, source, source.vertexIds!.filter(id => id !== remove), faceIds, edges);
-  } };
-}
 
 export function splitEdge(mesh: EditableMesh, edgeId: number, ratio = 0.5): EditableMesh {
   validateMesh(mesh); if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) throw new Error('Split ratio must be between 0 and 1');
