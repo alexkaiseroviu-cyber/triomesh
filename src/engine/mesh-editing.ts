@@ -86,8 +86,22 @@ export function dissolveEdge(mesh: EditableMesh, edgeId: number): EditableMesh {
   const a = source.vertexIds!.indexOf(edge.vertexIds[0]), b = source.vertexIds!.indexOf(edge.vertexIds[1]);
   const fi = edge.faceIds.map(id => source.faceIds!.indexOf(id));
   const first = source.faces[fi[0]], second = source.faces[fi[1]];
-  const walk = (face: MeshFace, from: number, to: number) => { const start = face.indexOf(from), out: number[] = []; for (let i = 0; i < face.length; i++) { const v = face[(start + i) % face.length]; if (v !== from && v !== to) out.push(v); } return out; };
-  const merged = [...walk(first, a, b), ...walk(second, b, a)];
+  // Follow the non-shared side of each face in reverse winding so the
+  // two boundary paths join into one correctly ordered polygon.
+  const boundaryPath = (face: MeshFace, from: number, to: number): number[] => {
+    const start = face.indexOf(from);
+    if (start < 0 || !face.includes(to)) throw new Error('Dissolve edge is not part of both incident faces');
+    const path = [from];
+    for (let step = 1; step <= face.length; step++) {
+      const vertex = face[(start - step + face.length) % face.length];
+      path.push(vertex);
+      if (vertex === to) return path;
+    }
+    throw new Error('Cannot trace dissolve boundary');
+  };
+  const firstPath = boundaryPath(first, a, b);
+  const secondPath = boundaryPath(second, b, a);
+  const merged = [...firstPath.slice(0, -1), ...secondPath.slice(0, -1)];
   if (new Set(merged).size < 3) throw new Error('Dissolve would create a degenerate face');
   const faces = source.faces.filter((_f, i) => !fi.includes(i)); faces.push(merged);
   const ids = source.faceIds!.filter((_id, i) => !fi.includes(i)); ids.push(allocateId(source));
