@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createCubeMesh, extrudeFace, insetFace, bevelFace, triangulateMesh, validateMesh, type EditableMesh } from './engine/mesh-core';
 import * as THREE from 'three';
+import { emitFeedback, readFeedbackPreferences, saveFeedbackPreferences, type FeedbackPreferences } from './feedback';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { Circle, Cone, Cuboid, Eye, EyeOff, Grid3X3, Layers3, Maximize2, Move3D, Plus, Rotate3D, Search, Settings2, SlidersHorizontal, Sparkles, Square, Undo2, Redo2, MousePointer2, Hand, Magnet, ChevronDown, PanelLeftClose, PanelRightClose, Camera, Save, Menu, Download } from 'lucide-react';
@@ -113,8 +114,8 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects([...meshes.values()]);
       if (hits[0]) {
-        if (callbacks.current.editMode && Number.isInteger(hits[0].faceIndex)) callbacks.current.onSelectFace(((hits[0].object as THREE.Mesh).geometry as THREE.BufferGeometry).userData.triangleFaces?.[hits[0].faceIndex!] ?? 0);
-        else callbacks.current.onSelect(Number(hits[0].object.userData.id));
+        if (callbacks.current.editMode && Number.isInteger(hits[0].faceIndex)) { callbacks.current.onSelectFace(((hits[0].object as THREE.Mesh).geometry as THREE.BufferGeometry).userData.triangleFaces?.[hits[0].faceIndex!] ?? 0); emitFeedback('selection'); }
+        else { callbacks.current.onSelect(Number(hits[0].object.userData.id)); emitFeedback('selection'); }
       }
     };
     renderer.domElement.addEventListener('pointerdown', click);
@@ -199,6 +200,9 @@ export default function App() {
   const [showInspector, setShowInspector] = useState(true);
   const [mobilePanel, setMobilePanel] = useState<'none' | 'scene' | 'properties'>('none');
   const [saveState, setSaveState] = useState('All changes saved');
+  const [feedbackSettings, setFeedbackSettings] = useState<FeedbackPreferences>(() => readFeedbackPreferences());
+  const [showFeedbackSettings, setShowFeedbackSettings] = useState(false);
+  const updateFeedbackSettings = (patch: Partial<FeedbackPreferences>) => setFeedbackSettings(current => saveFeedbackPreferences({ ...current, ...patch }));
   const history = useRef<{ past: { objects: Primitive[]; selectedId: number }[]; future: { objects: Primitive[]; selectedId: number }[] }>({ past: [], future: [] });
   const dragSnapshot = useRef(false);
   const selected = objects.find(object => object.id === selectedId) ?? objects[0];
@@ -214,6 +218,7 @@ export default function App() {
   }, [selectedId]);
 
   const addObject = (kind: Primitive['kind']) => {
+    emitFeedback('create');
     recordHistory();
     const id = Math.max(0, ...objects.map(object => object.id)) + 1;
     const baseName = kind === 'box' ? 'Cube' : kind === 'sphere' ? 'Sphere' : 'Cone';
@@ -223,6 +228,7 @@ export default function App() {
   };
   const updateObject = (id: number, patch: Partial<Primitive>) => {
     if (!objects.some(object => object.id === id)) return;
+    emitFeedback(patch.visible !== undefined ? 'toggle' : 'transform');
     recordHistory();
     setObjects(items => items.map(object => object.id === id ? { ...object, ...patch } : object));
   };
@@ -238,7 +244,7 @@ export default function App() {
     if (!selected) return;
     if (selected.kind !== 'box') { setSaveState('Edit Mode currently supports cube meshes.'); return; }
     if (!selected.mesh) { recordHistory(); setObjects(items => items.map(item => item.id === selected.id ? { ...item, mesh: createCubeMesh(1.5) } : item)); }
-    setSelectedFace(0); setEditMode(true);
+    setSelectedFace(0); setEditMode(true); emitFeedback('tool');
   };
   const applyFaceOperation = (operation: 'extrude' | 'inset' | 'bevel') => {
     if (!selected?.mesh) return;
@@ -246,8 +252,8 @@ export default function App() {
       recordHistory();
       const nextMesh = operation === 'extrude' ? extrudeFace(selected.mesh, selectedFace, 0.35) : operation === 'inset' ? insetFace(selected.mesh, selectedFace, 0.18) : bevelFace(selected.mesh, selectedFace, 0.12, 0.08);
       setObjects(items => items.map(item => item.id === selected.id ? { ...item, mesh: nextMesh } : item));
-      setSelectedFace(nextMesh.faces.length - 1); setSaveState(operation === 'extrude' ? 'Face extruded' : operation === 'inset' ? 'Face inset' : 'Face beveled');
-    } catch { setSaveState('Mesh operation failed — invalid face topology'); }
+      setSelectedFace(nextMesh.faces.length - 1); setSaveState(operation === 'extrude' ? 'Face extruded' : operation === 'inset' ? 'Face inset' : 'Face beveled'); emitFeedback('confirm');
+    } catch { setSaveState('Mesh operation failed — invalid face topology'); emitFeedback('error'); }
   };
 
   const handleTransform = useCallback((id: number, position: Vector3Tuple, rotation: Vector3Tuple, scale: Vector3Tuple) => {
@@ -260,11 +266,11 @@ export default function App() {
 
   const undo = useCallback(() => {
     const previous = history.current.past.pop(); if (!previous) return;
-    history.current.future.push(snapshot()); applyObjects(clone(previous.objects), previous.selectedId);
+    history.current.future.push(snapshot()); applyObjects(clone(previous.objects), previous.selectedId); emitFeedback('tool');
   }, [applyObjects, snapshot]);
   const redo = useCallback(() => {
     const next = history.current.future.pop(); if (!next) return;
-    history.current.past.push(snapshot()); applyObjects(clone(next.objects), next.selectedId);
+    history.current.past.push(snapshot()); applyObjects(clone(next.objects), next.selectedId); emitFeedback('tool');
   }, [applyObjects, snapshot]);
 
   useEffect(() => {
@@ -289,16 +295,16 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
-      if (event.key === 'g' && !(event.target instanceof HTMLInputElement)) setTool('Move');
-      if (event.key === 'r' && !(event.target instanceof HTMLInputElement)) setTool('Rotate');
-      if (event.key === 's' && !(event.target instanceof HTMLInputElement)) setTool('Scale');
+      if (event.key === 'g' && !(event.target instanceof HTMLInputElement)) { setTool('Move'); emitFeedback('tool'); }
+      if (event.key === 'r' && !(event.target instanceof HTMLInputElement)) { setTool('Rotate'); emitFeedback('tool'); }
+      if (event.key === 's' && !(event.target instanceof HTMLInputElement)) { setTool('Scale'); emitFeedback('tool'); }
       if ((event.key === 'Delete' || event.key === 'Backspace') && !(event.target instanceof HTMLInputElement) && selected) {
         event.preventDefault();
         recordHistory();
         const remaining = objects.filter(object => object.id !== selected.id);
-        applyObjects(remaining, remaining[0]?.id ?? 0);
+        applyObjects(remaining, remaining[0]?.id ?? 0); emitFeedback('delete');
       }
-      if (event.key === 'Escape') setTool('Select');
+      if (event.key === 'Escape') { setTool('Select'); emitFeedback('tool'); }
     };
     window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown);
   }, [undo, redo, selected, objects, recordHistory, applyObjects]);
@@ -334,23 +340,33 @@ export default function App() {
         <button className="share-button"><Sparkles size={14}/> Studio tools</button><button className="avatar">K</button>
       </div>
     </header>
-    <nav className="workspace-bar"><div className="workspace-tabs">{['Modeling','Sculpt','UV Editing','Materials','Rig & Animate','Rendering'].map(name=><button key={name} className={workspace===name?'workspace-tab active':'workspace-tab'} onClick={()=>setWorkspace(name)}>{name}</button>)}</div><div className="workspace-right"><span className="scene-label">SCENE 01</span><button className="icon-button compact" onClick={()=>setShowOutliner(!showOutliner)} title="Toggle outliner"><PanelLeftClose size={16}/></button><button className="icon-button compact" onClick={()=>setShowInspector(!showInspector)} title="Toggle inspector"><PanelRightClose size={16}/></button></div></nav>
+    <nav className="workspace-bar"><div className="workspace-tabs">{['Modeling','Sculpt','UV Editing','Materials','Rig & Animate','Rendering'].map(name=><button key={name} className={workspace===name?'workspace-tab active':'workspace-tab'} onClick={()=>{setWorkspace(name);emitFeedback('tool');}}>{name}</button>)}</div><div className="workspace-right"><span className="scene-label">SCENE 01</span><button className="icon-button compact" onClick={()=>setShowOutliner(!showOutliner)} title="Toggle outliner"><PanelLeftClose size={16}/></button><button className="icon-button compact" onClick={()=>setShowInspector(!showInspector)} title="Toggle inspector"><PanelRightClose size={16}/></button></div></nav>
     <section className="work-area">
       <aside className="tool-rail">
-        {[{name:'Select',icon:MousePointer2},{name:'Move',icon:Move3D},{name:'Rotate',icon:Rotate3D},{name:'Scale',icon:Maximize2},{name:'Hand',icon:Hand}].map(({name,icon:Icon})=><button key={name} className={tool===name?'rail-tool active':'rail-tool'} onClick={()=>setTool(name)} title={name}><Icon size={18}/></button>)}
-        <div className="rail-separator"/><button className={snapEnabled?'rail-tool active':'rail-tool'} title={snapEnabled?'Disable transform snapping':'Enable transform snapping'} aria-pressed={snapEnabled} onClick={()=>setSnapEnabled(value=>!value)}><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Settings"><Settings2 size={18}/></button>
+        {[{name:'Select',icon:MousePointer2},{name:'Move',icon:Move3D},{name:'Rotate',icon:Rotate3D},{name:'Scale',icon:Maximize2},{name:'Hand',icon:Hand}].map(({name,icon:Icon})=><button key={name} className={tool===name?'rail-tool active':'rail-tool'} onClick={()=>{setTool(name);emitFeedback('tool');}} title={name}><Icon size={18}/></button>)}
+        <div className="rail-separator"/><button className={snapEnabled?'rail-tool active':'rail-tool'} title={snapEnabled?'Disable transform snapping':'Enable transform snapping'} aria-pressed={snapEnabled} onClick={()=>{setSnapEnabled(value=>!value);emitFeedback('toggle');}}><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Feedback settings" aria-label="Feedback settings" onClick={()=>{setShowFeedbackSettings(true);emitFeedback("selection");}}><Settings2 size={18}/></button>
       </aside>
-      {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><div className="outliner-search"><Search size={13}/><span>Search objects</span><kbd>/</kbd></div><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>setSelectedId(object.id)}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateObject(object.id,{visible:!object.visible});}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
+      {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><div className="outliner-search"><Search size={13}/><span>Search objects</span><kbd>/</kbd></div><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>{setSelectedId(object.id);emitFeedback('selection');}}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateObject(object.id,{visible:!object.visible});}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
       <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span><ChevronDown size={12}/></div><div className="viewport-actions">{editMode&&<><button className="viewport-action active" onClick={()=>applyFaceOperation('extrude')}>Extrude</button><button className="viewport-action active" onClick={()=>applyFaceOperation('inset')}>Inset</button><button className="viewport-action active" onClick={()=>applyFaceOperation('bevel')}>Bevel</button></>}<button className="viewport-action active"><Square size={14}/></button><button className="viewport-action"><Grid3X3 size={14}/></button><button className="viewport-action"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} snapEnabled={snapEnabled} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform} editMode={editMode} selectedFace={selectedFace} onSelectFace={setSelectedFace}/><div className="viewport-status"><button className="mode-switch" onClick={()=>editMode?setEditMode(false):ensureEditableMesh()}>{editMode?'EDIT MODE · Return to Object':'OBJECT MODE · Enter Edit'}</button><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
       {showInspector && <aside className="inspector panel"><div className="inspector-tabs"><button className="inspector-tab active"><SlidersHorizontal size={14}/> Properties</button><button className="inspector-tab" title="Modifier stack is not implemented yet"><Layers3 size={14}/> Modifiers</button></div><div className="inspector-content">
-        <div className="selected-object"><div className="selected-object-icon"><Cuboid size={18}/></div><div><strong>{selected?.name ?? 'No object'}</strong><span>Mesh Object</span></div><button className="small-icon" onClick={()=>{if(!selected)return;recordHistory();applyObjects(objects.filter(object=>object.id!==selected.id),objects.find(object=>object.id!==selected.id)?.id ?? 0);}} title="Delete selected object"><Menu size={15}/></button></div>
+        <div className="selected-object"><div className="selected-object-icon"><Cuboid size={18}/></div><div><strong>{selected?.name ?? 'No object'}</strong><span>Mesh Object</span></div><button className="small-icon" onClick={()=>{if(!selected)return;recordHistory();applyObjects(objects.filter(object=>object.id!==selected.id),objects.find(object=>object.id!==selected.id)?.id ?? 0);emitFeedback('delete');}} title="Delete selected object"><Menu size={15}/></button></div>
         {selected && <><section className="property-section"><div className="section-title"><ChevronDown size={13}/> TRANSFORM</div>
           {([{key:'position',label:'Location',unit:''},{key:'rotation',label:'Rotation',unit:'°'},{key:'scale',label:'Scale',unit:''}] as const).map(({key,label})=><div className="property-row" key={key}><label>{label}</label><div className="triple-input">{selected[key].map((value,axis)=><span key={axis}><i>{'XYZ'[axis]}</i><input type="number" step={key==='rotation'?1:0.1} value={key==='rotation'?(value*180/Math.PI).toFixed(1):value.toFixed(3)} onChange={event=>updateVector(key,axis,key==='rotation'?Number(event.target.value)*Math.PI/180:Number(event.target.value))}/></span>)}</div></div>)}
         </section><section className="property-section"><div className="section-title"><ChevronDown size={13}/> DISPLAY</div><div className="property-row"><label>Viewport color</label><input className="color-input" type="color" value={selected.color} onChange={event=>updateSelected({color:event.target.value})}/></div><div className="property-row"><label>Visibility</label><button className={selected.visible?'toggle on':'toggle'} onClick={()=>updateSelected({visible:!selected.visible})}><span/></button></div></section><section className="property-section"><div className="section-title"><ChevronDown size={13}/> OBJECT DATA</div><div className="data-line"><span>Type</span><b>{selected.kind.toUpperCase()}</b></div><div className="data-line"><span>Scale mode</span><b>LOCAL VALUES</b></div></section></>}
       </div></aside>}
     </section>
     <footer className="bottom-bar"><div className="bottom-left"><span className="mode-pill">EDITABLE WORKSPACE</span><span>Scene Collection</span></div><div className="bottom-center"><button onClick={()=>addObject('box')}><Plus size={14}/> Add Cube</button><button onClick={()=>addObject('sphere')}><Circle size={13}/> Sphere</button><button onClick={()=>addObject('cone')}><Cone size={13}/> Cone</button></div><div className="bottom-right"><span>Ready</span><span className="bottom-sep"/><span>30 FPS target</span></div></footer>
-    <nav className="mobile-nav"><button onClick={()=>setMobilePanel('scene')}><Layers3 size={18}/>Scene</button><button className="mobile-add" onClick={()=>addObject('box')}><Plus size={19}/></button><button onClick={()=>setMobilePanel('properties')}><SlidersHorizontal size={18}/>Properties</button></nav>
-    {mobilePanel!=='none'&&<div className="mobile-sheet"><div className="sheet-head"><strong>{mobilePanel==='scene'?'Scene hierarchy':'Object properties'}</strong><button onClick={()=>setMobilePanel('none')}>Close</button></div>{mobilePanel==='scene'?objects.map(object=><button className="sheet-row" key={object.id} onClick={()=>{setSelectedId(object.id);setMobilePanel('none')}}>{object.name}</button>):selected?<div className="sheet-row">{selected.name} · {selected.kind} · Location {selected.position.map(value=>value.toFixed(2)).join(', ')}</div>:<div className="sheet-row">No object selected</div>}</div>}
+    <nav className="mobile-nav"><button onClick={()=>{setMobilePanel('scene');emitFeedback('selection')}}><Layers3 size={18}/>Scene</button><button className="mobile-add" onClick={()=>addObject('box')}><Plus size={19}/></button><button onClick={()=>{setMobilePanel('properties');emitFeedback('selection')}}><SlidersHorizontal size={18}/>Properties</button></nav>
+    {showFeedbackSettings && <div className="feedback-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowFeedbackSettings(false);}}>
+      <section className="feedback-dialog" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
+        <div className="feedback-dialog-head"><div><span className="feedback-eyebrow">PREFERENCES</span><h2 id="feedback-title">Interaction feedback</h2></div><button className="feedback-close" onClick={()=>setShowFeedbackSettings(false)} aria-label="Close feedback settings">×</button></div>
+        <div className="feedback-setting"><div><strong>Haptic feedback</strong><span>Native iOS/Android haptics; browser vibration on web</span></div><button className={feedbackSettings.hapticsEnabled?'toggle on':'toggle'} role="switch" aria-checked={feedbackSettings.hapticsEnabled} onClick={()=>{updateFeedbackSettings({hapticsEnabled:!feedbackSettings.hapticsEnabled});emitFeedback('toggle');}}><span/></button></div>
+        <label className="feedback-range"><span>Haptic intensity <b>{Math.round(feedbackSettings.hapticIntensity*100)}%</b></span><input type="range" min="0" max="1" step="0.05" value={feedbackSettings.hapticIntensity} onChange={event=>updateFeedbackSettings({hapticIntensity:Number(event.target.value)})} disabled={!feedbackSettings.hapticsEnabled}/></label>
+        <div className="feedback-setting"><div><strong>System sound effects</strong><span>Procedural UI tones; no external audio files</span></div><button className={feedbackSettings.soundsEnabled?'toggle on':'toggle'} role="switch" aria-checked={feedbackSettings.soundsEnabled} onClick={()=>{updateFeedbackSettings({soundsEnabled:!feedbackSettings.soundsEnabled});emitFeedback('toggle');}}><span/></button></div>
+        <label className="feedback-range"><span>Sound volume <b>{Math.round(feedbackSettings.soundVolume*100)}%</b></span><input type="range" min="0" max="1" step="0.05" value={feedbackSettings.soundVolume} onChange={event=>updateFeedbackSettings({soundVolume:Number(event.target.value)})} disabled={!feedbackSettings.soundsEnabled}/></label>
+        <div className="feedback-dialog-foot"><span>Settings save automatically on this device</span><button onClick={()=>{emitFeedback('confirm');setShowFeedbackSettings(false);}}>Done</button></div>
+      </section>
+    </div>}
+    {mobilePanel!=='none'&&<div className="mobile-sheet"><div className="sheet-head"><strong>{mobilePanel==='scene'?'Scene hierarchy':'Object properties'}</strong><button onClick={()=>setMobilePanel('none')}>Close</button></div>{mobilePanel==='scene'?objects.map(object=><button className="sheet-row" key={object.id} onClick={()=>{setSelectedId(object.id);setMobilePanel('none');emitFeedback('selection')}}>{object.name}</button>):selected?<div className="sheet-row">{selected.name} · {selected.kind} · Location {selected.position.map(value=>value.toFixed(2)).join(', ')}</div>:<div className="sheet-row">No object selected</div>}</div>}
   </main>;
 }
