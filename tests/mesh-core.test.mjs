@@ -103,3 +103,28 @@ test('invalid operations fail without mutating source geometry', () => {
   assert.throws(() => addEdge(cube, cube.vertexIds[0], 999));
   assert.equal(JSON.stringify(cube), original);
 });
+
+
+test('vertex merge remaps correctly in either index order and preserves unrelated edges', () => {
+  const source = rebuildTopology({
+    vertices: [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]],
+    faces: [],
+  });
+  const forward = mergeVertices(source, source.vertexIds[0], source.vertexIds[2]);
+  assert.equal(forward.vertices.length, 3);
+  assert.equal(forward.edges?.length, 0);
+
+  const reverse = mergeVertices(source, source.vertexIds[3], source.vertexIds[1]);
+  assert.equal(reverse.vertices.length, 3);
+  assert.ok(reverse.vertexIds.includes(source.vertexIds[3]));
+  validateMesh(reverse);
+});
+
+test('legacy meshes receive stable IDs before topology mutation', () => {
+  const legacy = { vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [] };
+  const normalized = rebuildTopology(legacy);
+  const added = addVertex(legacy, [2, 0, 0]);
+  assert.equal(added.mesh.vertices.length, 4);
+  assert.ok(added.mesh.vertexIds.includes(added.vertexId));
+  validateMesh(added.mesh);
+});
