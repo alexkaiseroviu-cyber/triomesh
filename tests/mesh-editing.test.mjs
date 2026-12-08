@@ -33,6 +33,8 @@ test('edge split preserves faces and produces valid topology', () => {
   validateMesh(result);
   assert.equal(result.vertices.length, 9);
   assert.equal(result.faces.length, 6);
+  assert.equal(result.edges.length, 13);
+  assert.equal(result.edges.some(edge => edge.id === mesh.edges[0].id), false);
 });
 
 test('interior edge dissolve merges exactly two adjacent faces', () => {
@@ -42,6 +44,8 @@ test('interior edge dissolve merges exactly two adjacent faces', () => {
   const result = dissolveEdge(mesh, edge.id);
   validateMesh(result);
   assert.equal(result.faces.length, 5);
+  assert.equal(result.edges.length, 11);
+  assert.equal(result.edges.some(item => item.id === edge.id), false);
 });
 
 test('vertex merge uses configurable distance without mutating input', () => {
@@ -60,6 +64,7 @@ test('vertex split duplicates only selected face references', () => {
   validateMesh(result);
   assert.equal(result.vertices.length, 9);
   assert.equal(result.faces.length, 6);
+  assert.equal(result.edges.length, 14);
 });
 
 test('concave polygons triangulate into n-2 triangles', () => {
