@@ -367,4 +367,4 @@ export function mergeVertices(mesh: EditableMesh, keepVertexId: number, mergeVer
   return finalize(vertices, faces, source, vertexIds, faceIds, edges);
 }
 
-export { extrudeFace, insetFace, bevelFace, subdivideMesh } from './mesh-ops';
+export { extrudeFace, insetFace, bevelFace, subdivideMesh } from './mesh-ops.ts';
