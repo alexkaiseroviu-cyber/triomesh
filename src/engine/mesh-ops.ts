@@ -11,7 +11,7 @@ import {
   edgeKey,
   allocateId,
   finalize,
-} from './mesh-core';
+} from './mesh-core.ts';
 
 export function extrudeFace(mesh: EditableMesh, faceIndex: number, distance: number): EditableMesh {
   validateMesh(mesh);
