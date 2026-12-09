@@ -74,3 +74,5 @@ button:focus-visible,input:focus-visible{outline:2px solid #8B5CF6;outline-offse
 .feedback-dialog-foot button{height:30px;padding:0 16px;border:0;border-radius:6px;background:#8B5CF6;color:#FFFFFF;font-size:11px;font-weight:600}
 .feedback-dialog-foot button:active{background:#7259C1}
 @media(max-width:760px){.feedback-dialog{padding:18px}.feedback-setting{padding:13px 0}}
+
+.viewport-error{position:absolute;inset:0;z-index:4;display:grid;place-items:center;padding:28px;text-align:center;background:#000;color:#D2D3D8;font-size:12px;line-height:1.6}
