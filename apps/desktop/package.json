@@ -9,6 +9,6 @@
     "validate": "node --check main.cjs && node --check preload.cjs"
   },
   "devDependencies": {
-    "electron": "^38.2.0"
+    "electron": "^45.6.2"
   }
 }
