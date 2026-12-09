@@ -1,23 +1,31 @@
 # TRIOMESH Desktop
 
-This directory is the ownership boundary for the independent desktop application.
+**Independent desktop shell established.** The existing root Vite/React/Three.js application remains the desktop studio UI foundation during migration.
 
-## Target implementation
+- Shell: Electron with context isolation, sandboxing, and Node integration disabled in the renderer.
+- Renderer: root Vite production build at `dist/index.html`.
+- Desktop main process: `main.cjs`.
+- Preload bridge: `preload.cjs`.
 
-- Desktop-first application and shell, with independent packaging and release lifecycle.
-- Retain the existing Vite/React/Three.js studio as the desktop UI foundation during migration.
-- Add native desktop integration for windowing, menus, filesystem, drag-and-drop, keyboard shortcuts, mouse/tablet input, GPU selection, and multi-window workflows.
-- Keep desktop layouts and high-density modeling workflows independent of mobile navigation.
-- Independent desktop builds, UI tests, installers, signing/notarization where applicable, and release pipeline.
+From the repository root, build the studio and launch the shell:
+
+```bash
+npm install
+npm run build
+npm --prefix apps/desktop install
+npm run desktop:dev
+```
+
+For a live Vite server, set `TRIOMESH_DEV_SERVER=http://localhost:5173` and launch the desktop app after starting `npm run dev`.
+
+## Platform ownership
+
+Desktop owns its desktop-first workspace, windows, menus, keyboard shortcuts, mouse/tablet input, docking/panels, native filesystem integration, drag-and-drop, GPU selection, packaging, updates, signing/notarization where applicable, and release lifecycle.
 
 ## Engine integration
 
-Desktop consumes the platform-neutral TRIOMESH engine contract through its own binding. It must not depend on Android or iOS application code.
+Desktop will bind to the platform-neutral TRIOMESH engine through its own desktop binding. The current TypeScript engine remains the behavior reference until native-core parity is demonstrated with shared conformance fixtures.
 
-The current TypeScript mesh engine remains a behavior reference until native-core parity is demonstrated with shared conformance fixtures.
+## Current implementation status
 
-## Status
-
-**Desktop ownership boundary established; existing root Vite application remains the active desktop/web studio.**
-
-A standalone packaged desktop binary and native desktop shell are not yet claimed by this scaffold.
+The Electron desktop shell is established and loads the root production web build. Installer generation, native desktop filesystem APIs, advanced multi-window workflows, and a native engine binding remain unimplemented. The desktop shell is not yet a signed, packaged release.
