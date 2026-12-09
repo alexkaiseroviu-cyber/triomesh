@@ -2,85 +2,86 @@
 
 ## Decision
 
-TRIOMESH ships as three independently developed and released applications:
+TRIOMESH is three independent applications:
 
-- **Android** — native Kotlin application using Jetpack Compose and Android platform APIs.
-- **iOS** — native Swift application using SwiftUI and Apple platform APIs.
-- **Desktop** — standalone desktop application with its own desktop shell, windowing, input, filesystem, and GPU integration. The current Vite studio is the desktop UI foundation; it is not the Android or iOS application.
+- **Android:** native Kotlin + Jetpack Compose application in `apps/android`.
+- **iOS/iPadOS:** native Swift + SwiftUI application in `apps/ios`.
+- **Desktop:** independent Electron desktop shell and desktop-first workspace in `apps/desktop`, using the root Vite/React/Three.js studio during migration.
 
-These are separate products at the application layer. They do not share navigation, screen layouts, platform lifecycle code, packaging, signing, release schedules, or platform-specific UI components.
+These applications have independent UI, navigation, platform lifecycle, OS integrations, build/test pipelines, packaging, signing, and release schedules. No app imports another platform's UI or runtime.
 
-## Shared foundation (not shared applications)
-
-The applications may share only stable, platform-neutral contracts and domain assets:
-
-1. A versioned TRIOMESH project format and file compatibility specification.
-2. A common geometry/modeling core with a stable API and deterministic behavior.
-3. Interchange/import-export specifications and shared test fixtures.
-4. Platform-neutral algorithms that do not depend on UI, lifecycle, filesystem, or rendering APIs.
-
-The existing TypeScript mesh engine is the current prototype/reference implementation. It is not yet a production shared native engine. The migration must preserve its tested behavior while moving the authoritative core behind a stable native boundary (C++ core with a small C ABI is the target). Native bindings are separate: JNI/NDK for Android, Swift/C interoperability for iOS, and a desktop-native binding for desktop.
-
-No application may import another application's UI or runtime. No platform may depend on Expo DOM, a WebView, or a browser-hosted UI as its production studio.
-
-## Repository boundaries
+## Current repository boundaries
 
 ```text
 apps/
-  android/       # Android-only application (Kotlin, Compose, Gradle)
-  ios/           # iOS-only application (Swift, SwiftUI, Xcode)
-  desktop/       # Desktop-only application and shell
+  android/       # Native Kotlin / Compose / Gradle app
+  ios/           # Native SwiftUI / Xcode app + Swift package
+  desktop/       # Electron desktop shell and preload boundary
   mobile/        # Legacy Expo bridge; migration-only, not a product target
 packages/
-  engine-contract/ # Platform-neutral engine and project-format contracts
-  engine-native/   # Shared native geometry core and C ABI (migration target)
-src/             # Existing web/desktop UI and TypeScript reference engine
-tests/           # Existing reference-engine regression tests
-docs/            # Architecture, compatibility, build, and release specifications
+  engine-contract/
+    include/triomesh/engine.h
+    project-format.schema.json
+src/             # Current desktop studio and TypeScript engine reference
+tests/           # Current TypeScript engine regression tests
+docs/            # Architecture and migration documentation
 ```
 
-Directories are introduced as ownership boundaries. A README or scaffold does not mean a platform application is implemented or release-ready.
+## Shared foundation (not shared applications)
+
+Only stable, platform-neutral contracts and domain assets may be shared:
+
+1. Versioned TRIOMESH project format.
+2. Geometry/modeling engine contract and deterministic behavior.
+3. Interchange specifications and conformance fixtures.
+4. Platform-neutral algorithms that do not depend on UI, lifecycle, filesystem, or rendering APIs.
+
+The stable C ABI draft is `packages/engine-contract/include/triomesh/engine.h`. The project format v1 schema draft is `packages/engine-contract/project-format.schema.json`. These are contracts only; a production native engine and serializer are not yet implemented.
+
+The existing TypeScript mesh engine is the current reference implementation. The target is an authoritative native geometry core with separate bindings: JNI/NDK for Android, Swift/C interoperability for iOS, and a desktop-native binding.
 
 ## Platform responsibilities
 
 ### Android
-- Kotlin + Jetpack Compose navigation, project browser, inspector, toolbars, dialogs, and accessibility.
-- Android lifecycle, storage/document picker, permissions, stylus/touch input, haptics, and system integration.
-- Android-specific renderer/backend and GPU/device capability handling.
-- Independent Gradle build, instrumentation tests, signing, and Play release configuration.
+- Kotlin + Jetpack Compose navigation, project browser, hierarchy, inspector, toolbars, dialogs, and accessibility.
+- Android lifecycle, storage access framework, document picker, touch/stylus input, haptics, and permissions.
+- Android renderer/backend and GPU capability handling.
+- Independent Gradle build, unit/instrumentation tests, signing, and Play release.
 
 ### iOS
-- Swift + SwiftUI navigation, project browser, inspector, toolbars, dialogs, and accessibility.
-- iOS/iPadOS lifecycle, Files integration, document picker, touch/Apple Pencil input, haptics, and system integration.
-- Metal-first rendering/backend and Apple GPU capability handling.
-- Independent Xcode project, XCTest/UI tests, signing, and App Store release configuration.
+- Swift + SwiftUI navigation, project browser, hierarchy, inspector, toolbars, dialogs, and accessibility.
+- iOS/iPadOS lifecycle, Files integration, document picker, touch/Apple Pencil input, haptics, and permissions.
+- Metal-first renderer/backend and Apple GPU capability handling.
+- Independent Xcode project, XCTest/UI tests, signing, and App Store release.
 
 ### Desktop
-- Desktop-first workspace, multi-window behavior, keyboard shortcuts, mouse/tablet input, docking/panels, menus, and high-density workflows.
-- Native filesystem access, drag-and-drop, window lifecycle, GPU selection, and platform packaging.
-- Independent desktop build, automated UI tests, installers, signing/notarization where applicable, and release configuration.
+- Desktop-first workspace, windowing, keyboard shortcuts, mouse/tablet input, docking/panels, menus, and multi-window behavior.
+- Native filesystem access, drag-and-drop, window lifecycle, GPU selection, and packaging.
+- Independent desktop build, UI tests, installers, signing/notarization where applicable, and release.
 
 ## Engine and rendering boundary
 
 The shared engine owns scene data, mesh topology, modeling operations, undo transactions, project serialization, and deterministic validation. It must not own UI widgets, platform navigation, OS dialogs, or a platform graphics context.
 
-Each application owns its renderer integration and input translation. Renderers consume engine scene snapshots/commands; they do not fork geometry truth. Renderer-specific implementations may differ where platform APIs require it, but must satisfy shared visual and interaction conformance tests.
+Each application owns renderer integration and input translation. Renderers consume engine scene snapshots/commands; they do not fork geometry truth. Renderer implementations may differ where platform APIs require it but must satisfy shared visual and interaction conformance tests.
 
-## Migration sequence
+## Migration sequence and status
 
-1. **Separate application targets:** establish independent Android, iOS, and desktop ownership, identifiers, build/test pipelines, and release configuration. Keep the Expo app isolated as a temporary migration bridge only.
-2. **Define shared contracts:** document scene, mesh, command, undo, and versioned project-format contracts. Add compatibility fixtures before moving implementation.
-3. **Extract the authoritative engine:** port/reference the tested TypeScript behavior into the native core incrementally; run the same conformance fixtures against every binding.
-4. **Build native Android and iOS studios:** replace the Expo DOM screen with native platform interfaces and renderer integration.
-5. **Harden desktop as its own product:** retain desktop workflows and add the independent desktop shell, packaging, and platform-specific capabilities.
-6. **Release independently:** verify each platform's builds, tests, performance, accessibility, security, file compatibility, signing, and store/distribution requirements separately.
+1. **Separate application targets — scaffolded.** Android Gradle/Compose target, iOS Xcode/SwiftUI target, Electron desktop shell, and independent CI jobs have been added. The Expo project remains isolated as a legacy bridge and is no longer the Android/iOS CI target.
+2. **Define shared contracts — initial draft.** C ABI header and project-format v1 schema exist; contracts require design review and executable compatibility fixtures.
+3. **Extract authoritative engine — not started.** Port tested TypeScript behavior into the native core incrementally; run the same conformance fixtures against every binding.
+4. **Build native Android studio — shell only.** Replace the starter Compose screen with the native viewport, tools, scene and project workflows.
+5. **Build native iOS studio — shell only.** Replace the starter SwiftUI screen with the native viewport, tools, scene and project workflows.
+6. **Harden desktop — shell only.** Add packaging, filesystem integration, multi-window behavior, and platform-specific workflows.
+7. **Release independently — not started.** Verify each platform's builds, tests, performance, accessibility, security, file compatibility, signing, and distribution requirements separately.
 
 ## Non-negotiable rules
 
-- Never merge Android and iOS into one shared app target.
-- Never treat Expo Go or the Expo DOM bridge as the final native product.
-- Never use the desktop UI as a mobile UI embedded in a wrapper.
-- Never duplicate or independently mutate authoritative geometry data per platform.
+- Never merge Android and iOS into one app target.
+- Never treat Expo Go or Expo DOM as the final native product.
+- Never use a mobile UI embedded in a desktop wrapper as the desktop experience.
+- Never duplicate authoritative geometry data per platform.
 - Never claim native implementation, device verification, or release readiness based only on typechecks or bundle exports.
-- Every platform must be independently buildable and testable; shared engine changes must pass cross-platform conformance tests.
+- Every platform must be independently buildable and testable.
+- Shared engine changes must pass cross-platform conformance tests.
 - Preserve the approved TRIOMESH visual identity while adapting interaction patterns to each platform.
