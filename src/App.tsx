@@ -65,6 +65,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
   onTransformStart: () => void; onTransformEnd: () => void; editMode: boolean; selectedFace: number; onSelectFace: (face: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const [viewportError, setViewportError] = useState<string | null>(null);
   const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; faceOutline: THREE.Line | null; selectionOutline: THREE.BoxHelper | null; frame: number } | null>(null);
   const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode });
   callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode };
@@ -73,8 +74,17 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     if (!host.current) return;
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#000000');
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100); camera.position.set(5, 4, 7);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    } catch {
+      setViewportError('3D rendering is unavailable in this environment. Enable WebGL or open TRIOMESH in a supported browser.');
+      return;
+    }
+    setViewportError(null);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
     host.current.appendChild(renderer.domElement);
     const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.target.set(0, 0.6, 0);
     scene.add(new THREE.HemisphereLight(0xcbd8ea, 0x343b45, 2));
@@ -105,7 +115,10 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       const width = host.current.clientWidth, height = host.current.clientHeight;
       camera.aspect = width / Math.max(height, 1); camera.updateProjectionMatrix(); renderer.setSize(width, height);
     };
-    const observer = new ResizeObserver(resize); observer.observe(host.current); resize();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    observer?.observe(host.current);
+    window.addEventListener('resize', resize);
+    resize();
     const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2();
     let pointerStart: { id: number; x: number; y: number; button: number } | null = null;
     const onPointerDown = (event: PointerEvent) => {
@@ -137,7 +150,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     const animate = () => { orbit.update(); renderer.render(scene, camera); if (runtime.current) runtime.current.frame = requestAnimationFrame(animate); };
     runtime.current = { scene, camera, renderer, orbit, gizmo, meshes, faceOutline, selectionOutline, frame: requestAnimationFrame(animate) };
     return () => {
-      cancelAnimationFrame(runtime.current?.frame ?? 0); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown', onPointerDown); renderer.domElement.removeEventListener('pointerup', onPointerUp); renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
+      cancelAnimationFrame(runtime.current?.frame ?? 0); observer?.disconnect(); window.removeEventListener('resize', resize); renderer.domElement.removeEventListener('pointerdown', onPointerDown); renderer.domElement.removeEventListener('pointerup', onPointerUp); renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       gizmo.detach(); gizmo.dispose(); orbit.dispose();
       // Dispose every scene-owned GPU resource, including static grid/floor/axis
       // helpers, not only object meshes. This prevents leaks on workspace remounts.
@@ -204,6 +217,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
   }, [selectedId, tool, snapEnabled, editMode]);
 
   return <div className="viewport-canvas" ref={host}>
+    {viewportError && <div className="viewport-error" role="status">{viewportError}</div>}
     <div className="viewport-label"><span className="live-dot" /> PERSPECTIVE <span className="label-divider" /> USER ORTHOGRAPHIC</div>
     <div className="axis-widget"><span className="axis-y">Y</span><span className="axis-x">X</span><span className="axis-z">Z</span></div>
     <div className="viewport-hint">Orbit <kbd>MMB</kbd><span>Pan <kbd>Shift + MMB</kbd></span><span>Zoom <kbd>Scroll</kbd></span></div>
