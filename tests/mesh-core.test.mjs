@@ -17,6 +17,29 @@ test('cube has a valid closed six-face topology and stable IDs', () => {
   assert.equal(new Set(cube.vertexIds).size, 8);
 });
 
+test('core triangulation handles concave polygons in all principal planes', () => {
+  const polygons = [
+    [[0, 0, 0], [2, 0, 0], [2, 2, 0], [1, 1, 0], [0, 2, 0]],
+    [[0, 0, 0], [2, 0, 0], [2, 0, 2], [1, 0, 1], [0, 0, 2]],
+    [[0, 0, 0], [0, 2, 0], [0, 2, 2], [0, 1, 1], [0, 0, 2]],
+  ];
+  for (const vertices of polygons) {
+    const triangles = triangulateMesh({ vertices, faces: [[0, 1, 2, 3, 4]] });
+    assert.equal(triangles.length, 9);
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a, b, c] = triangles.slice(i, i + 3).map(index => vertices[index]);
+      const ab = a.map((value, axis) => b[axis] - value);
+      const ac = a.map((value, axis) => c[axis] - value);
+      const cross = [
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+      ];
+      assert.ok(Math.hypot(...cross) > 1e-8);
+    }
+  }
+});
+
 test('face normal is unit length and points outward', () => {
   const normal = faceNormal(createCubeMesh(), 1);
   assert.ok(Math.abs(Math.hypot(...normal) - 1) < 1e-8); assert.ok(normal[2] > 0.99);
