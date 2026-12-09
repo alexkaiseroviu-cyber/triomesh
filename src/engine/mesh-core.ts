@@ -50,68 +50,92 @@ const cloneMesh = (mesh: EditableMesh): EditableMesh => ({
 });
 
 export function allocateId(mesh: EditableMesh): number {
-  const ids = [...(mesh.vertexIds ?? []), ...(mesh.faceIds ?? []), ...(mesh.edges ?? []).map(edge => edge.id)];
-  const id = Math.max(mesh.nextId ?? 1, ...ids.map(value => value + 1), 1);
+  let maxId = Math.max(0, (mesh.nextId ?? 1) - 1);
+  for (const id of mesh.vertexIds ?? []) if (id > maxId) maxId = id;
+  for (const id of mesh.faceIds ?? []) if (id > maxId) maxId = id;
+  for (const edge of mesh.edges ?? []) if (edge.id > maxId) maxId = edge.id;
+  const id = maxId + 1;
   mesh.nextId = id + 1;
   return id;
 }
 
 /** Return a copy with stable IDs and edge/face incidence rebuilt from ordered faces. */
 export function rebuildTopology(source: EditableMesh): EditableMesh {
-  if (!source || !Array.isArray(source.vertices) || !Array.isArray(source.faces)) throw new Error('Mesh must contain vertices and faces');
+  if (!source || !Array.isArray(source.vertices) || !Array.isArray(source.faces)) {
+    throw new Error('Mesh must contain vertices and faces');
+  }
   const mesh = cloneMesh(source);
   const used = new Set<number>();
   const acceptIds = (ids: number[] | undefined, count: number): ids is number[] =>
-    !!ids && ids.length === count && ids.every(id => Number.isSafeInteger(id) && id > 0) && new Set(ids).size === ids.length && ids.every(id => !used.has(id));
+    !!ids && ids.length === count &&
+    ids.every(id => Number.isSafeInteger(id) && id > 0) &&
+    new Set(ids).size === ids.length;
   if (!acceptIds(mesh.vertexIds, mesh.vertices.length)) mesh.vertexIds = [];
-  for (let i = 0; i < mesh.vertices.length; i++) {
-    if (mesh.vertexIds[i] === undefined || used.has(mesh.vertexIds[i])) mesh.vertexIds[i] = Math.max(1, ...used) + 1;
-    used.add(mesh.vertexIds[i]);
-  }
   if (!acceptIds(mesh.faceIds, mesh.faces.length)) mesh.faceIds = [];
-  for (let i = 0; i < mesh.faces.length; i++) {
-    if (mesh.faceIds[i] === undefined || used.has(mesh.faceIds[i])) mesh.faceIds[i] = Math.max(1, ...used) + 1;
-    used.add(mesh.faceIds[i]);
-  }
+
+  let maxId = 0;
+  const assignStableIds = (ids: number[]) => {
+    for (let index = 0; index < ids.length; index++) {
+      let id = ids[index];
+      if (!Number.isSafeInteger(id) || id <= 0 || used.has(id)) {
+        do { id = ++maxId; } while (used.has(id));
+        ids[index] = id;
+      }
+      used.add(id);
+      if (id > maxId) maxId = id;
+    }
+  };
+  assignStableIds(mesh.vertexIds);
+  assignStableIds(mesh.faceIds);
 
   const existing = new Map<string, number>();
+  const edgeVertices = new Map<string, [number, number]>();
   for (const edge of mesh.edges ?? []) {
-    if (!Array.isArray(edge.vertexIds) || edge.vertexIds.length !== 2 || !Number.isSafeInteger(edge.id)) continue;
-    existing.set(edgeKey(edge.vertexIds[0], edge.vertexIds[1]), edge.id);
+    if (!Array.isArray(edge.vertexIds) || edge.vertexIds.length !== 2 ||
+        !edge.vertexIds.every(Number.isSafeInteger) || edge.vertexIds[0] <= 0 ||
+        edge.vertexIds[1] <= 0 || edge.vertexIds[0] === edge.vertexIds[1]) continue;
+    const key = edgeKey(edge.vertexIds[0], edge.vertexIds[1]);
+    existing.set(key, edge.id);
+    edgeVertices.set(key, [...edge.vertexIds]);
   }
+
   const incident = new Map<string, number[]>();
   mesh.faces.forEach((face, faceIndex) => {
+    if (!Array.isArray(face) || face.length < 3) throw new Error(`Face ${faceIndex} must contain at least three vertices`);
     const faceId = mesh.faceIds![faceIndex];
-    for (let i = 0; i < face.length; i++) {
-      const a = mesh.vertexIds![face[i]], b = mesh.vertexIds![face[(i + 1) % face.length]];
-      if (a === undefined || b === undefined || a === b) continue;
+    for (let index = 0; index < face.length; index++) {
+      const current = face[index], next = face[(index + 1) % face.length];
+      if (!Number.isInteger(current) || !Number.isInteger(next) ||
+          current < 0 || next < 0 || current >= mesh.vertexIds!.length || next >= mesh.vertexIds!.length) {
+        throw new Error(`Face ${faceIndex} references an invalid vertex`);
+      }
+      const a = mesh.vertexIds![current], b = mesh.vertexIds![next];
+      if (a === b) continue;
       const key = edgeKey(a, b);
       const faces = incident.get(key) ?? [];
       faces.push(faceId);
       incident.set(key, faces);
     }
   });
-  const edgeVertices = new Map<string, [number, number]>();
-  for (const edge of mesh.edges ?? []) {
-    if (edge.vertexIds.length !== 2 || edge.vertexIds[0] === edge.vertexIds[1]) continue;
-    edgeVertices.set(edgeKey(...edge.vertexIds), [...edge.vertexIds]);
-  }
   incident.forEach((_faces, key) => {
     const pair = key.split(':').map(Number) as [number, number];
     edgeVertices.set(key, pair);
   });
+
   const edges: MeshEdge[] = [];
   for (const [key, vertexIds] of edgeVertices) {
     let id = existing.get(key);
-    if (!id || used.has(id)) id = Math.max(1, ...used) + 1;
+    if (!Number.isSafeInteger(id) || !id || used.has(id)) {
+      do { id = ++maxId; } while (used.has(id));
+    }
     used.add(id);
+    if (id > maxId) maxId = id;
     edges.push({ id, vertexIds, faceIds: [...(incident.get(key) ?? [])] });
   }
   mesh.edges = edges;
-  mesh.nextId = Math.max(mesh.nextId ?? 1, ...Array.from(used).map(id => id + 1), 1);
+  mesh.nextId = Math.max(Number.isSafeInteger(mesh.nextId) && mesh.nextId! > 0 ? mesh.nextId! : 1, maxId + 1);
   return mesh;
 }
-
 function assertPosition(position: Vec3): void {
   if (!Array.isArray(position) || position.length !== 3 || position.some(value => !Number.isFinite(value))) {
     throw new Error('Vertex position must contain three finite coordinates');
@@ -125,8 +149,10 @@ export function buildTopology(input: EditableMesh): MeshTopology {
   const edgeToFaces = new Map<number, number[]>();
   const faceToEdges = new Map<number, number[]>();
   const edgeByKey = new Map<string, MeshEdge>();
+  const edgeById = new Map<number, MeshEdge>();
   mesh.edges!.forEach(edge => {
     edgeByKey.set(edgeKey(...edge.vertexIds), edge);
+    edgeById.set(edge.id, edge);
     edgeToFaces.set(edge.id, [...edge.faceIds]);
     for (const vertexId of edge.vertexIds) vertexToEdges.get(vertexId)?.push(edge.id);
   });
@@ -152,7 +178,7 @@ export function buildTopology(input: EditableMesh): MeshTopology {
       const vertexId = queue.pop()!;
       component.push(vertexId);
       for (const edgeId of vertexToEdges.get(vertexId) ?? []) {
-        const edge = mesh.edges!.find(item => item.id === edgeId)!;
+        const edge = edgeById.get(edgeId)!;
         const other = edge.vertexIds[0] === vertexId ? edge.vertexIds[1] : edge.vertexIds[0];
         if (unseen.delete(other)) queue.push(other);
       }
