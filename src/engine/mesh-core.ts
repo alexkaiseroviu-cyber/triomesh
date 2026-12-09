@@ -50,11 +50,13 @@ const cloneMesh = (mesh: EditableMesh): EditableMesh => ({
 });
 
 export function allocateId(mesh: EditableMesh): number {
-  let maxId = Math.max(0, (mesh.nextId ?? 1) - 1);
+  const nextId = Number.isSafeInteger(mesh.nextId) && mesh.nextId! > 0 ? mesh.nextId! : 1;
+  let maxId = nextId - 1;
   for (const id of mesh.vertexIds ?? []) if (id > maxId) maxId = id;
   for (const id of mesh.faceIds ?? []) if (id > maxId) maxId = id;
   for (const edge of mesh.edges ?? []) if (edge.id > maxId) maxId = edge.id;
   const id = maxId + 1;
+  if (!Number.isSafeInteger(id + 1)) throw new Error('Mesh stable identifier range is exhausted');
   mesh.nextId = id + 1;
   return id;
 }
@@ -78,7 +80,10 @@ export function rebuildTopology(source: EditableMesh): EditableMesh {
     for (let index = 0; index < ids.length; index++) {
       let id = ids[index];
       if (!Number.isSafeInteger(id) || id <= 0 || used.has(id)) {
-        do { id = ++maxId; } while (used.has(id));
+        do {
+          id = ++maxId;
+          if (!Number.isSafeInteger(id)) throw new Error('Mesh stable identifier range is exhausted');
+        } while (used.has(id));
         ids[index] = id;
       }
       used.add(id);
@@ -126,12 +131,16 @@ export function rebuildTopology(source: EditableMesh): EditableMesh {
   for (const [key, vertexIds] of edgeVertices) {
     let id = existing.get(key);
     if (!Number.isSafeInteger(id) || !id || used.has(id)) {
-      do { id = ++maxId; } while (used.has(id));
+      do {
+        id = ++maxId;
+        if (!Number.isSafeInteger(id)) throw new Error('Mesh stable identifier range is exhausted');
+      } while (used.has(id));
     }
     used.add(id);
     if (id > maxId) maxId = id;
     edges.push({ id, vertexIds, faceIds: [...(incident.get(key) ?? [])] });
   }
+  if (!Number.isSafeInteger(maxId + 1)) throw new Error('Mesh stable identifier range is exhausted');
   mesh.edges = edges;
   mesh.nextId = Math.max(Number.isSafeInteger(mesh.nextId) && mesh.nextId! > 0 ? mesh.nextId! : 1, maxId + 1);
   return mesh;
