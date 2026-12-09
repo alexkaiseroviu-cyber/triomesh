@@ -83,6 +83,28 @@ test('face, edge, and vertex deletion cleans topology safely', () => {
   assert.equal(removeOrphanedGeometry(faceRemoved).vertices.length, 4); // Loose edges remain valid geometry after face deletion.
 });
 
+test('deleting an interior manifold edge dissolves its two faces', () => {
+  const cube = createCubeMesh();
+  const edge = cube.edges.find(item => item.faceIds.length === 2);
+  assert.ok(edge);
+  const result = removeEdge(cube, edge.id);
+  validateMesh(result);
+  assert.equal(result.faces.length, 5);
+  assert.equal(result.edges.some(item => item.id === edge.id), false);
+});
+
+test('deleting a non-manifold edge is rejected without mutating the source', () => {
+  const mesh = rebuildTopology({
+    vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1]],
+    faces: [[0, 1, 2], [1, 0, 3], [0, 1, 4]],
+  });
+  const edge = mesh.edges.find(item => item.faceIds.length === 3);
+  assert.ok(edge);
+  const before = JSON.stringify(mesh);
+  assert.throws(() => removeEdge(mesh, edge.id), /non-manifold/);
+  assert.equal(JSON.stringify(mesh), before);
+});
+
 test('merge, subdivision, and existing face modeling operations change real topology', () => {
   const plane = createPlaneMesh();
   const merged = mergeVertices(plane, plane.vertexIds[0], plane.vertexIds[1]);
