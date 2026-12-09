@@ -76,7 +76,7 @@ final class WorkspaceScene: ObservableObject {
     }
 }
 
-private enum PrimitiveKind {
+enum PrimitiveKind {
     case box, sphere, cone
     var title: String {
         switch self {
