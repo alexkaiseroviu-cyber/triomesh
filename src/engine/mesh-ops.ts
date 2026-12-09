@@ -30,7 +30,7 @@ export function extrudeFace(mesh: EditableMesh, faceIndex: number, distance: num
     faces.push([sourceFace[i], sourceFace[next], cap[next], cap[i]]);
     faceIds.push(allocateId(nextIdMesh));
   }
-  faces.push(cap.slice().reverse());
+  faces.push(cap.slice());
   faceIds.push(allocateId(nextIdMesh));
   return finalize(vertices, faces, { ...source, nextId: nextIdMesh.nextId }, vertexIds, faceIds, source.edges);
 }
