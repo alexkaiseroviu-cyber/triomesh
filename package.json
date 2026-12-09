@@ -10,7 +10,8 @@
     "typecheck": "tsc -b",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "desktop:dev": "npm --prefix apps/desktop run dev",
-    "desktop:validate": "npm --prefix apps/desktop run validate"
+    "desktop:validate": "npm --prefix apps/desktop run validate",
+    "expo:go": "npm --prefix apps/mobile run start:go"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.3.4",
