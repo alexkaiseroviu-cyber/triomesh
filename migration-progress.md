@@ -2,72 +2,78 @@
 
 ## Architecture decision
 
-TRIOMESH is three independent applications: Android, iOS/iPadOS, and desktop. They have separate application code, UI, navigation, platform APIs, lifecycle handling, build/test pipelines, signing, packaging, and release schedules.
+TRIOMESH is three independent applications with separate platform UI, lifecycle, OS integrations, builds, tests, signing, packaging, and release schedules.
 
-- Android ownership: `apps/android` — Kotlin + Jetpack Compose.
-- iOS ownership: `apps/ios` — Swift + SwiftUI.
-- Desktop ownership: `apps/desktop` — desktop-first shell and workspace; current root Vite/React/Three.js studio is the UI foundation during migration.
-- Legacy bridge: `apps/mobile` — Expo iOS/Android shell hosting the web UI through Expo DOM. Migration-only; not a production platform target.
+- Android: `apps/android` — native Kotlin + Jetpack Compose + Gradle.
+- iOS/iPadOS: `apps/ios` — native SwiftUI + Xcode.
+- Desktop: `apps/desktop` — Electron shell with the root Vite/React/Three.js studio as its current renderer.
+- Legacy Expo bridge: `apps/mobile` — migration/development only; excluded from native platform CI and not a production app target.
 
-Only stable platform-neutral contracts and domain logic are shared. The target is a versioned project format and authoritative native geometry/modeling core, with separate Android/JNI, iOS/Swift, and desktop bindings. The existing TypeScript engine is the current reference implementation until native parity is verified.
+Only stable platform-neutral contracts and domain logic are shared. The target is an authoritative native geometry/modeling engine with a C ABI and dedicated Android/JNI, iOS/Swift, and desktop bindings. The existing TypeScript engine remains the behavior reference until parity is verified.
 
-See [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md) for the full architecture decision and non-negotiable boundaries.
+See [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md).
 
-## Migration phases
+## Phase A — Separate application targets
 
-### Phase A — Separate platform ownership (architecture boundary established)
-- [x] Create dedicated Android ownership directory and implementation specification.
-- [x] Create dedicated iOS ownership directory and implementation specification.
-- [x] Create dedicated desktop ownership directory and implementation specification.
-- [x] Document shared-engine boundary and separate platform responsibilities.
-- [ ] Create independent native Android Gradle application and build pipeline.
-- [ ] Create independent native iOS Xcode application and build pipeline.
-- [ ] Create packaged desktop shell and independent build pipeline.
-- [ ] Remove Expo DOM bridge from production release paths after native replacements are verified.
+- [x] Establish dedicated Android application target (Gradle, Kotlin, Compose starter shell).
+- [x] Establish dedicated iOS application target (Xcode project, shared scheme, SwiftUI starter shell).
+- [x] Establish independent desktop shell (Electron main process and isolated preload).
+- [x] Add a platform-neutral C ABI draft and project-format v1 schema draft.
+- [x] Replace Expo mobile CI with separate Android, iOS, desktop/web, and engine-contract jobs.
+- [x] Keep Expo isolated as legacy migration bridge, not a production platform target.
+- [ ] Verify all native targets pass their first CI run and fix any build errors.
+- [ ] Add platform-native project browser, workspace navigation, hierarchy, inspector, and toolbars.
+- [ ] Add desktop installers, updates, signing/notarization, and release workflow.
 
-### Phase B — Shared contracts and project format
-- [ ] Specify versioned scene, mesh, material, animation, and project serialization contracts.
-- [ ] Specify stable engine command/query API, identity rules, undo transactions, and error handling.
-- [ ] Add shared cross-platform conformance fixtures before porting behavior.
-- [ ] Define asset references, migrations, recovery, and backward-compatibility policy.
+## Phase B — Shared contracts and project format
 
-### Phase C — Authoritative native engine
-- [ ] Establish native core and stable C ABI.
-- [ ] Port mesh topology and validation with reference parity.
+- [ ] Specify complete scene, mesh, material, texture, animation, and asset serialization.
+- [ ] Specify stable engine commands/queries, identity rules, undo transactions, and error handling.
+- [ ] Add cross-platform conformance fixtures before moving implementation.
+- [ ] Define migrations, asset references, recovery, and backward-compatibility policy.
+
+## Phase C — Authoritative native engine
+
+- [ ] Implement the native geometry core and stable C ABI.
+- [ ] Port mesh topology and validation with parity against the TypeScript reference.
 - [ ] Port deterministic modeling operations and transactional undo.
-- [ ] Add Android/JNI, iOS/Swift, and desktop bindings.
-- [ ] Run identical conformance fixtures against all bindings.
+- [ ] Implement Android/JNI, iOS/Swift, and desktop bindings.
+- [ ] Run identical conformance fixtures against every binding.
 
-### Phase D — Independent Android application
-- [ ] Native project browser, workspace navigation, scene hierarchy, inspector, and toolbars.
-- [ ] Android renderer and GPU capability handling.
+## Phase D — Independent Android studio
+
+- [ ] Native viewport and Android renderer/GPU integration.
+- [ ] Scene, project browser, modeling toolbars, inspector, and touch-first controls.
 - [ ] Touch/stylus workflows, gestures, haptics, accessibility, and lifecycle recovery.
 - [ ] Android file access, import/export, autosave, and crash recovery.
 - [ ] Unit, instrumentation, performance, and physical-device tests.
 
-### Phase E — Independent iOS application
-- [ ] Native SwiftUI project browser, workspace navigation, scene hierarchy, inspector, and toolbars.
-- [ ] Metal rendering integration and GPU capability handling.
+## Phase E — Independent iOS studio
+
+- [ ] Native viewport and Metal renderer integration.
+- [ ] SwiftUI project browser, scene hierarchy, inspector, and toolbars.
 - [ ] Touch/Apple Pencil workflows, gestures, haptics, accessibility, and lifecycle recovery.
 - [ ] Files integration, import/export, autosave, and crash recovery.
 - [ ] XCTest, UI, performance, and physical-device tests.
 
-### Phase F — Independent desktop application
-- [ ] Desktop shell, window lifecycle, menus, and workspace management.
+## Phase F — Independent desktop product
+
+- [ ] Desktop-first workspace, window lifecycle, menus, and workspace management.
 - [ ] Keyboard shortcuts, mouse/tablet input, docking, panels, and multi-window workflows.
 - [ ] Native filesystem, drag-and-drop, and GPU selection.
 - [ ] Packaged installers, update strategy, signing/notarization as applicable.
 - [ ] Desktop UI, performance, large-scene, and recovery tests.
 
-### Phase G — Cross-platform verification and release
-- [ ] Project-format compatibility and round-trip tests across all three applications.
-- [ ] Shared engine geometry and modeling conformance tests.
+## Phase G — Cross-platform verification and release
+
+- [ ] Project-format compatibility and round-trip tests across all three apps.
+- [ ] Shared engine geometry/modeling conformance tests.
 - [ ] Platform-specific accessibility, privacy, security, and performance audits.
 - [ ] Independent release builds, signing, and distribution readiness for Android, iOS, and desktop.
-- [ ] Verify each product on real supported devices/hardware; do not infer device readiness from CI exports.
+- [ ] Verify supported physical devices/hardware; do not infer device readiness from CI exports.
 
-## Current verified status
+## Current status
 
-The repository now has distinct documented ownership boundaries for Android, iOS, and desktop. This is an architecture/documentation milestone only. It does **not** mean the native Android/iOS apps, native engine, or packaged desktop application have been implemented.
+The three separate application targets and the initial CI boundaries are now present. The Android and iOS projects are native starter shells; the desktop has an Electron shell around the existing web studio. The engine contract and project schema are drafts, not a working shared native engine.
 
-The root Vite/React/Three.js app remains the working desktop/web foundation. The Expo app remains a temporary shared mobile bridge until independently implemented native applications replace it.
+The 3D studio functionality is not yet ported to the native Android or iOS shells. Do not mark a platform feature complete until implemented, tested, and verified on that platform.
