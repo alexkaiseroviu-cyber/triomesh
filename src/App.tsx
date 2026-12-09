@@ -67,8 +67,8 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
   const host = useRef<HTMLDivElement>(null);
   const [viewportError, setViewportError] = useState<string | null>(null);
   const runtime = useRef<{ scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; orbit: OrbitControls; gizmo: TransformControls; meshes: Map<number, THREE.Mesh>; faceOutline: THREE.Line | null; selectionOutline: THREE.BoxHelper | null; frame: number } | null>(null);
-  const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode });
-  callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode };
+  const callbacks = useRef({ onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode, tool });
+  callbacks.current = { onSelect, onTransform, onTransformStart, onTransformEnd, onSelectFace, editMode, tool };
 
   useEffect(() => {
     if (!host.current) return;
@@ -128,7 +128,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     const onPointerUp = (event: PointerEvent) => {
       const start = pointerStart;
       pointerStart = null;
-      if (!start || start.id !== event.pointerId || start.button !== 0 || gizmo.dragging) return;
+      if (!start || start.id !== event.pointerId || start.button !== 0 || gizmo.dragging || callbacks.current.tool === 'Hand') return;
       // OrbitControls uses pointer movement for camera navigation. Only a short
       // primary-pointer tap is an object/face selection.
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
@@ -204,6 +204,10 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
 
   useEffect(() => {
     const current = runtime.current; if (!current) return;
+    // Hand mode pans the camera with a single pointer; other tools retain
+    // the normal orbit/rotate camera gesture.
+    current.orbit.mouseButtons.LEFT = tool === 'Hand' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    current.orbit.touches.ONE = tool === 'Hand' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     const selectedMesh = current.meshes.get(selectedId);
     if (editMode) current.gizmo.detach();
     else if (selectedMesh && tool !== 'Select' && tool !== 'Hand') {
