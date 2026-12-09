@@ -143,7 +143,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
         const active = callbacks.current.objects.find(item => item.id === callbacks.current.selectedId);
         const editable = active?.mesh, activeMesh = meshes.get(callbacks.current.selectedId);
         if (!editable || !activeMesh) return;
-        const projectPoint = (vertex: Vector3Tuple) => { const point = new THREE.Vector3(...vertex).applyMatrix4(activeMesh.matrixWorld).project(camera); return { x: (point.x * 0.5 + 0.5) * rect.width, y: (-point.y * 0.5 + 0.5) * rect.height }; };
+        const projectPoint = (vertex: readonly [number, number, number]) => { const point = new THREE.Vector3(...vertex).applyMatrix4(activeMesh.matrixWorld).project(camera); return { x: (point.x * 0.5 + 0.5) * rect.width, y: (-point.y * 0.5 + 0.5) * rect.height }; };
         const px = event.clientX - rect.left, py = event.clientY - rect.top;
         if (callbacks.current.elementMode === 'face') {
           const faceHit = hits.find(hit => hit.object === activeMesh && Number.isInteger(hit.faceIndex));
