@@ -10,6 +10,7 @@ import {
   validateMesh,
   allocateId,
   mergeVertices,
+  triangulateMesh,
 } from './mesh-core.ts';
 
 export type ElementMode = 'vertex' | 'edge' | 'face';
@@ -126,61 +127,8 @@ export function splitVertex(mesh: EditableMesh, vertexId: number, faceIds: Itera
 export function recalculateNormals(mesh: EditableMesh): Vec3[] { validateMesh(mesh); return mesh.faces.map((_face, i) => faceNormal(mesh, i)); }
 
 export function triangulateConcaveMesh(mesh: EditableMesh): number[] {
-  validateMesh(mesh);
-  const output: number[] = [];
-  mesh.faces.forEach((face, faceIndex) => {
-    const normal = faceNormal(mesh, faceIndex);
-    const dominantAxis = normal.reduce((best, value, index) =>
-      Math.abs(value) > Math.abs(normal[best]) ? index : best, 0);
-    // Drop the coordinate with the largest normal component. This keeps
-    // planar XY, XZ, YZ and arbitrarily oriented polygons non-degenerate.
-    const project = (index: number) => {
-      const vertex = mesh.vertices[index];
-      if (dominantAxis === 0) return { index, x: vertex[1], y: vertex[2] };
-      if (dominantAxis === 1) return { index, x: vertex[0], y: vertex[2] };
-      return { index, x: vertex[0], y: vertex[1] };
-    };
-    const points = face.map(project);
-    const area = points.reduce((sum, point, index) => {
-      const next = points[(index + 1) % points.length];
-      return sum + point.x * next.y - next.x * point.y;
-    }, 0);
-    if (Math.abs(area) < 1e-10) throw new Error('Cannot triangulate polygon: projected area is zero');
-    const ccw = area > 0;
-    const cross2d = (a: typeof points[number], b: typeof points[number], p: typeof points[number]) =>
-      (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-    const insideTriangle = (point: typeof points[number], a: typeof points[number], b: typeof points[number], c: typeof points[number]) => {
-      const ab = cross2d(a, b, point), bc = cross2d(b, c, point), ca = cross2d(c, a, point);
-      return ccw
-        ? ab >= -1e-9 && bc >= -1e-9 && ca >= -1e-9
-        : ab <= 1e-9 && bc <= 1e-9 && ca <= 1e-9;
-    };
-    const remaining = [...points];
-    while (remaining.length > 3) {
-      let clipped = false;
-      for (let index = 0; index < remaining.length; index++) {
-        const previous = remaining[(index + remaining.length - 1) % remaining.length];
-        const current = remaining[index];
-        const next = remaining[(index + 1) % remaining.length];
-        const turn = cross2d(previous, current, next);
-        if ((ccw && turn <= 1e-10) || (!ccw && turn >= -1e-10)) continue;
-        const containsVertex = remaining.some((point, pointIndex) =>
-          pointIndex !== index &&
-          pointIndex !== (index + 1) % remaining.length &&
-          pointIndex !== (index + remaining.length - 1) % remaining.length &&
-          insideTriangle(point, previous, current, next)
-        );
-        if (containsVertex) continue;
-        output.push(previous.index, current.index, next.index);
-        remaining.splice(index, 1);
-        clipped = true;
-        break;
-      }
-      if (!clipped) throw new Error('Cannot triangulate polygon: invalid or self-intersecting face');
-    }
-    output.push(remaining[0].index, remaining[1].index, remaining[2].index);
-  });
-  return output;
+  return triangulateMesh(mesh);
 }
+
 export function edgeSelectionTopology(mesh: EditableMesh, selection: ElementSelection) { if (selection.mode !== 'edge') throw new Error('Selection is not in edge mode'); return buildTopology(mesh).edges.filter(edge => selection.ids.has(edge.id)); }
 export function selectedFaceNormals(mesh: EditableMesh, selection: ElementSelection) { if (selection.mode !== 'face') throw new Error('Selection is not in face mode'); const source = rebuildTopology(mesh); return source.faces.flatMap((_, i) => selection.ids.has(source.faceIds![i]) ? [faceNormal(source, i)] : []); }
