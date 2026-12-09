@@ -14,38 +14,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate:
+  desktop-web:
+    name: Desktop and web foundation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22.13.0
+          cache: npm
       - run: npm install
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - name: Validate desktop shell
+        run: npm --prefix apps/desktop install && npm --prefix apps/desktop run validate
 
-  expo-mobile:
+  android:
+    name: Native Android build
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/mobile
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-java@v4
         with:
-          node-version: 22
-      - run: npm install
-      - name: Read Expo agent CLI commands
-        run: npx --yes @expo/agent-cli@latest --help
-      - name: Verify Expo SDK dependencies
-        run: npx expo install --check
-      - name: Run Expo Doctor
-        run: npx --yes expo-doctor
-      - name: Typecheck Expo app
-        run: npx --yes @expo/agent-cli@latest typecheck
-      - name: Export iOS bundle
-        run: npx --yes @expo/agent-cli@latest export --platform ios
-      - name: Export Android bundle
-        run: npx --yes @expo/agent-cli@latest export --platform android
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Assemble Android debug APK
+        run: gradle -p apps/android assembleDebug
+
+  ios:
+    name: Native iOS simulator build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iOS simulator application
+        run: xcodebuild -project apps/ios/TRIOMESH.xcodeproj -scheme TRIOMESH -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+
+  engine-contract:
+    name: Validate shared engine contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate C ABI header
+        run: |
+          cat > /tmp/triomesh-contract-check.c <<'EOF'
+          #include "packages/engine-contract/include/triomesh/engine.h"
+          int main(void) {
+            triomesh_engine_info info = { TRIOMESH_ENGINE_ABI_VERSION, TRIOMESH_PROJECT_FORMAT_VERSION };
+            return info.abi_version == 1u && info.project_format_version == 1u ? 0 : 1;
+          }
+          EOF
+          cc -std=c11 -Wall -Wextra -Werror -I. -fsyntax-only /tmp/triomesh-contract-check.c
+      - name: Validate project schema JSON
+        run: python -m json.tool packages/engine-contract/project-format.schema.json > /dev/null
