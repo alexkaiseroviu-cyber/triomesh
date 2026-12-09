@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AndroidStudioRoot() {
     val renderer = remember { CubeRenderer() }
+    val objectCount = remember { mutableIntStateOf(renderer.objectCount) }
     Surface(Modifier.fillMaxSize(), color = Background) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -72,10 +73,10 @@ private fun AndroidStudioRoot() {
                 Text("DRAG TO ORBIT  ·  PINCH TO ZOOM", Modifier.align(Alignment.BottomCenter).padding(12.dp), color = Muted, fontSize = 9.sp)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { renderer.addCube() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("＋  Add Cube") }
+                Button(onClick = { renderer.addCube(); objectCount.intValue = renderer.objectCount }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("＋  Add Cube") }
                 Button(onClick = { renderer.reset() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White)) { Text("Reset View") }
             }
-            Text("NATIVE OPENGL ES 2.0  ·  " + renderer.objectCount + " OBJECT(S)", color = Muted, fontSize = 9.sp)
+            Text("NATIVE OPENGL ES 2.0  ·  " + objectCount.intValue + " OBJECT(S)", color = Muted, fontSize = 9.sp)
         }
     }
 }
