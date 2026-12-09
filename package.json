@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -b",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "expo:go": "npm --prefix apps/mobile run start:go"
+    "desktop:dev": "npm --prefix apps/desktop run dev",
+    "desktop:validate": "npm --prefix apps/desktop run validate"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.3.4",
