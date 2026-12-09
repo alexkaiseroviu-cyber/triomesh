@@ -1,36 +1,15 @@
-# TRIOMESH Mobile (Expo)
+# TRIOMESH Legacy Expo Bridge
 
-This is the Expo iOS/Android application shell for TRIOMESH.
+This folder is retained only as a temporary migration/development bridge. It is **not** the Android application, the iOS application, or a production release target.
 
-## Migration approach
+The production platform boundaries are separate:
 
-The existing Three.js studio is hosted in an Expo DOM component for the first mobile milestone. This preserves the current modeling workspace while providing a native Expo application entry point. It is an incremental bridge, not the final native implementation.
+- Android native app: `../android` (Kotlin + Jetpack Compose).
+- iOS/iPadOS native app: `../ios` (SwiftUI + Xcode).
+- Desktop: `../desktop` (Electron shell).
 
-Native migration order:
-1. Native application shell and safe-area ownership.
-2. Native project browser and recent-project workflow.
-3. Native scene/outliner and inspector controls.
-4. Native viewport gesture layer and platform input.
-5. Evaluate native GPU rendering / WebGPU and move viewport rendering out of the DOM bridge when the target-device matrix is validated.
+This Expo app hosts the existing studio through an Expo DOM component. It may be used for temporary experimentation while native screens are developed, but neither native application may depend on this app's UI or runtime.
 
-The DOM bridge is intentionally isolated to `components/studio-dom.tsx`. Native navigation and future native screens live under `app/`.
+The legacy Expo project is intentionally excluded from the platform CI workflow. It must not be used as evidence that Android or iOS native applications compile, work, or are release-ready.
 
-## Run in Expo Go
-
-The project is configured to target Expo Go explicitly and use a tunnel, so the phone does not need to be on the same local network as the development host.
-
-From the repository root:
-
-```sh
-npm install
-npm run expo:go
-```
-
-Or from this directory:
-
-```sh
-npm install
-npm run start:go
-```
-
-Open the generated QR code with the Expo Go app. The development server must remain running while the app is in use. Expo Go compatibility is supported by the SDK 56+ DOM component runtime used here; a successful CI export alone is not a live device launch test. Custom development builds are deferred unless a required native capability is unavailable in Expo Go.
+When all required native workflows have been implemented and verified independently, this legacy bridge can be retired in a separate cleanup change.
