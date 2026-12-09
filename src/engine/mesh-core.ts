@@ -241,10 +241,53 @@ export function faceNormal(mesh: EditableMesh, faceIndex: number): Vec3 {
 export function triangulateMesh(mesh: EditableMesh): number[] {
   validateMesh(mesh);
   const triangles: number[] = [];
-  mesh.faces.forEach(face => { for (let i = 1; i < face.length - 1; i++) triangles.push(face[0], face[i], face[i + 1]); });
+  mesh.faces.forEach((face, faceIndex) => {
+    const normal = faceNormal(mesh, faceIndex);
+    const dropAxis = normal.reduce((best, value, index) =>
+      Math.abs(value) > Math.abs(normal[best]) ? index : best, 0);
+    const points = face.map(index => {
+      const vertex = mesh.vertices[index];
+      return dropAxis === 0 ? { index, x: vertex[1], y: vertex[2] }
+        : dropAxis === 1 ? { index, x: vertex[0], y: vertex[2] }
+        : { index, x: vertex[0], y: vertex[1] };
+    });
+    const area = points.reduce((sum, point, index) => {
+      const next = points[(index + 1) % points.length];
+      return sum + point.x * next.y - next.x * point.y;
+    }, 0);
+    if (Math.abs(area) < EPSILON) throw new Error('Cannot triangulate polygon: projected area is zero');
+    const ccw = area > 0;
+    const cross2d = (a: typeof points[number], b: typeof points[number], p: typeof points[number]) =>
+      (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    const insideTriangle = (p: typeof points[number], a: typeof points[number], b: typeof points[number], c: typeof points[number]) => {
+      const ab = cross2d(a, b, p), bc = cross2d(b, c, p), ca = cross2d(c, a, p);
+      return ccw ? ab >= -EPSILON && bc >= -EPSILON && ca >= -EPSILON
+        : ab <= EPSILON && bc <= EPSILON && ca <= EPSILON;
+    };
+    const remaining = [...points];
+    while (remaining.length > 3) {
+      let clipped = false;
+      for (let i = 0; i < remaining.length; i++) {
+        const a = remaining[(i + remaining.length - 1) % remaining.length];
+        const b = remaining[i];
+        const c = remaining[(i + 1) % remaining.length];
+        const turn = cross2d(a, b, c);
+        if ((ccw && turn <= EPSILON) || (!ccw && turn >= -EPSILON)) continue;
+        const contains = remaining.some((p, j) =>
+          j !== i && j !== (i + 1) % remaining.length && j !== (i + remaining.length - 1) % remaining.length &&
+          insideTriangle(p, a, b, c));
+        if (contains) continue;
+        triangles.push(a.index, b.index, c.index);
+        remaining.splice(i, 1);
+        clipped = true;
+        break;
+      }
+      if (!clipped) throw new Error('Cannot triangulate polygon: invalid or self-intersecting face');
+    }
+    triangles.push(remaining[0].index, remaining[1].index, remaining[2].index);
+  });
   return triangles;
 }
-
 export function finalize(vertices: Vec3[], faces: MeshFace[], source: EditableMesh, vertexIds?: number[], faceIds?: number[], edges?: MeshEdge[]): EditableMesh {
   const result = rebuildTopology({ vertices, faces, vertexIds: vertexIds ?? source.vertexIds, faceIds, edges: edges ?? source.edges, nextId: source.nextId });
   validateMesh(result);
