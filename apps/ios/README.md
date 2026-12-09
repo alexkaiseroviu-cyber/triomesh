@@ -1,23 +1,31 @@
 # TRIOMESH for iOS and iPadOS
 
-This directory is the ownership boundary for the independent Apple mobile application.
+**Independent native Apple application target established.** This is a standalone Xcode application project, not an Expo wrapper.
 
-## Target implementation
+- Language: Swift.
+- UI: SwiftUI.
+- Rendering target: Metal integration (not yet implemented).
+- Xcode project: `TRIOMESH.xcodeproj`.
+- Scheme: `TRIOMESH`.
+- Bundle identifier: `com.triomesh.ios`.
+- Minimum iOS deployment target: 17.0.
 
-- Swift application.
-- SwiftUI for Apple-native navigation, project browser, scene hierarchy, inspector, tool settings, dialogs, and accessibility.
-- iOS/iPadOS lifecycle, Files/document picker integration, touch and Apple Pencil input, haptics, and platform permissions.
-- Metal-first rendering integration.
-- Independent Xcode project, XCTest/UI tests, signing, and App Store release pipeline.
+Build the unsigned simulator application on macOS with Xcode:
+
+```bash
+xcodebuild -project apps/ios/TRIOMESH.xcodeproj -scheme TRIOMESH -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+```
+
+The iOS CI job builds this target independently. A successful simulator build is not physical-device verification or App Store release certification.
+
+## Platform ownership
+
+iOS/iPadOS owns its SwiftUI navigation, project browser, scene hierarchy, inspector, toolbars, dialogs, lifecycle, Files integration, touch/Apple Pencil input, haptics, accessibility, Metal renderer integration, Xcode build, tests, signing, and App Store release.
 
 ## Engine integration
 
-The iOS app must consume the platform-neutral TRIOMESH engine contract through a dedicated Swift/C interoperability layer. It must not import Android or desktop UI code and must not host the production studio through Expo DOM or a WebView.
+The iOS application will bind to the platform-neutral TRIOMESH engine through Swift/C interoperability. The stable C ABI contract is in `packages/engine-contract/include/triomesh/engine.h`. The Swift package under `Sources/TriomeshCore` contains platform identity only; it is not the geometry engine.
 
-The current TypeScript mesh engine remains a behavior reference until native-core parity is demonstrated with shared conformance fixtures.
+## Current implementation status
 
-## Status
-
-**Architecture boundary established; iOS application implementation not yet started.**
-
-No Xcode project, native renderer, device-tested studio, or App Store-ready package is claimed by this scaffold.
+The Xcode application target, SwiftUI shell, and platform-neutral Swift package exist. The production 3D viewport, Metal renderer, geometry-engine binding, project management, editing tools, device testing, signing, and App Store release pipeline remain unimplemented.
