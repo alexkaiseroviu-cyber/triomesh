@@ -72,8 +72,8 @@ export function rebuildTopology(source: EditableMesh): EditableMesh {
     !!ids && ids.length === count &&
     ids.every(id => Number.isSafeInteger(id) && id > 0) &&
     new Set(ids).size === ids.length;
-  if (!acceptIds(mesh.vertexIds, mesh.vertices.length)) mesh.vertexIds = [];
-  if (!acceptIds(mesh.faceIds, mesh.faces.length)) mesh.faceIds = [];
+  if (!acceptIds(mesh.vertexIds, mesh.vertices.length)) mesh.vertexIds = new Array(mesh.vertices.length).fill(0);
+  if (!acceptIds(mesh.faceIds, mesh.faces.length)) mesh.faceIds = new Array(mesh.faces.length).fill(0);
 
   let maxId = 0;
   const assignStableIds = (ids: number[]) => {
