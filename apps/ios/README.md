@@ -1,10 +1,9 @@
 # TRIOMESH for iOS and iPadOS
 
-**Independent native Apple application target established.** This is a standalone Xcode application project, not an Expo wrapper.
+**Independent native Apple application.** This is a standalone Xcode application project, not an Expo wrapper.
 
-- Language: Swift.
-- UI: SwiftUI.
-- Rendering target: Metal integration (not yet implemented).
+- Language/UI: Swift + SwiftUI.
+- Initial native viewport: SceneKit (`SceneView`); Metal renderer integration remains a future optimization/engine milestone.
 - Xcode project: `TRIOMESH.xcodeproj`.
 - Scheme: `TRIOMESH`.
 - Bundle identifier: `com.triomesh.ios`.
@@ -18,14 +17,19 @@ xcodebuild -project apps/ios/TRIOMESH.xcodeproj -scheme TRIOMESH -sdk iphonesimu
 
 The iOS CI job builds this target independently. A successful simulator build is not physical-device verification or App Store release certification.
 
+## Implemented native workspace
+
+- Native SceneKit 3D viewport hosted in SwiftUI.
+- Camera orbit and zoom gestures through SceneKit camera controls.
+- Native Cube, Sphere, and Cone creation.
+- Camera reset and native scene lighting/material setup.
+
 ## Platform ownership
 
-iOS/iPadOS owns its SwiftUI navigation, project browser, scene hierarchy, inspector, toolbars, dialogs, lifecycle, Files integration, touch/Apple Pencil input, haptics, accessibility, Metal renderer integration, Xcode build, tests, signing, and App Store release.
+iOS/iPadOS owns SwiftUI navigation, project browser, scene hierarchy, inspector, toolbars, dialogs, lifecycle, Files integration, touch/Apple Pencil input, haptics, accessibility, renderer integration, Xcode build, tests, signing, and App Store release.
 
-## Engine integration
+## Engine integration and remaining work
 
-The iOS application will bind to the platform-neutral TRIOMESH engine through Swift/C interoperability. The stable C ABI contract is in `packages/engine-contract/include/triomesh/engine.h`. The Swift package under `Sources/TriomeshCore` contains platform identity only; it is not the geometry engine.
+The iOS application is not yet bound to the authoritative native geometry engine through Swift/C interoperability. The stable C ABI draft is in `packages/engine-contract/include/triomesh/engine.h`. The Swift package under `Sources/TriomeshCore` contains platform identity only; it is not the geometry engine.
 
-## Current implementation status
-
-The Xcode application target, SwiftUI shell, and platform-neutral Swift package exist. The production 3D viewport, Metal renderer, geometry-engine binding, project management, editing tools, device testing, signing, and App Store release pipeline remain unimplemented.
+Object selection/transforms, editable topology, mesh operations, project persistence/import/export, scene hierarchy, inspector, XCTest/UI tests, physical-device testing, signing, and App Store release pipeline remain outstanding. SceneKit is the initial native viewport, not the completed production renderer/engine.
