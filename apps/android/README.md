@@ -1,23 +1,30 @@
 # TRIOMESH for Android
 
-This directory is the ownership boundary for the independent Android application.
+**Independent native application target established.** This project is not an Expo wrapper.
 
-## Target implementation
+- Language: Kotlin.
+- UI: Jetpack Compose / Material 3.
+- Build: standalone Gradle application in this directory.
+- Application ID: `com.triomesh.android`.
+- Minimum Android API: 26; compile/target API: 36.
+- Native entry point: `app/src/main/java/com/triomesh/android/MainActivity.kt`.
 
-- Kotlin application.
-- Jetpack Compose for Android-native navigation, project browser, scene hierarchy, inspector, tool settings, dialogs, and accessibility.
-- Android lifecycle, storage access framework, document picker, touch/stylus input, haptics, and platform permissions.
-- Android-specific GPU/rendering integration.
-- Gradle build, unit tests, instrumentation tests, signing, and Google Play release pipeline.
+Build locally with JDK 17 and Gradle 8.13 or compatible:
+
+```bash
+gradle -p apps/android assembleDebug
+```
+
+The Android CI job builds this target independently. A successful APK build is not physical-device verification or a release-ready certification.
+
+## Platform ownership
+
+Android owns its navigation, project browser, scene hierarchy, inspector, toolbars, dialogs, lifecycle, storage/document picker, touch/stylus input, haptics, accessibility, renderer integration, Gradle build, tests, signing, and Play release.
 
 ## Engine integration
 
-The Android app must consume the platform-neutral TRIOMESH engine contract through a dedicated Android/JNI binding. It must not import iOS or desktop UI code and must not host the production studio through Expo DOM or a WebView.
+The Android application will bind to the platform-neutral TRIOMESH engine through JNI/NDK. The stable C ABI contract is in `packages/engine-contract/include/triomesh/engine.h`. The current TypeScript engine remains the behavior reference until native implementation and parity tests exist.
 
-The current TypeScript mesh engine remains a behavior reference until native-core parity is demonstrated with shared conformance fixtures.
+## Current implementation status
 
-## Status
-
-**Architecture boundary established; Android application implementation not yet started.**
-
-No Gradle project, native renderer, device-tested studio, or Play-ready package is claimed by this scaffold.
+The native application target and initial Compose shell exist. The production 3D viewport, native renderer, geometry-engine binding, project management, editing tools, device testing, and Play release pipeline remain unimplemented.
