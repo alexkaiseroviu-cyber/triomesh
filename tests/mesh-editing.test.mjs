@@ -67,13 +67,27 @@ test('vertex split duplicates only selected face references', () => {
   assert.equal(result.edges.length, 14);
 });
 
-test('concave polygons triangulate into n-2 triangles', () => {
-  const mesh = {
-    vertices: [[0, 0, 0], [2, 0, 0], [2, 0, 2], [1, 0, 1], [0, 0, 2]],
-    faces: [[0, 1, 2, 3, 4]],
-  };
-  const triangles = triangulateConcaveMesh(mesh);
-  assert.equal(triangles.length, 9);
+test('concave polygons triangulate in XY, XZ, and YZ planes', () => {
+  const polygons = [
+    [[0, 0, 0], [2, 0, 0], [2, 2, 0], [1, 1, 0], [0, 2, 0]],
+    [[0, 0, 0], [2, 0, 0], [2, 0, 2], [1, 0, 1], [0, 0, 2]],
+    [[0, 0, 0], [0, 2, 0], [0, 2, 2], [0, 1, 1], [0, 0, 2]],
+  ];
+  for (const vertices of polygons) {
+    const triangles = triangulateConcaveMesh({ vertices, faces: [[0, 1, 2, 3, 4]] });
+    assert.equal(triangles.length, 9);
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a, b, c] = triangles.slice(i, i + 3).map(index => vertices[index]);
+      const ab = a.map((value, axis) => b[axis] - value);
+      const ac = a.map((value, axis) => c[axis] - value);
+      const cross = [
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+      ];
+      assert.ok(Math.hypot(...cross) > 1e-8, 'triangulation must not emit zero-area triangles');
+    }
+  }
 });
 
 test('normal recalculation returns unit normals', () => {
