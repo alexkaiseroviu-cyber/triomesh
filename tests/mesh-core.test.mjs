@@ -134,8 +134,13 @@ test('merge, subdivision, and existing face modeling operations change real topo
   assert.equal(merged.vertices.length, 3); assert.equal(merged.faces.length, 0);
   const subdivided = subdivideMesh(createCubeMesh()); validateMesh(subdivided);
   assert.equal(subdivided.faces.length, 24); assert.ok(subdivided.vertices.length > 8);
-  const extruded = extrudeFace(createCubeMesh(), 1, 0.75); validateMesh(extruded);
+  const baseCube = createCubeMesh();
+  const extruded = extrudeFace(baseCube, 1, 0.75); validateMesh(extruded);
   assert.equal(extruded.vertices.length, 12); assert.equal(extruded.faces.length, 10);
+  const originalNormal = faceNormal(baseCube, 1);
+  const capNormal = faceNormal(extruded, extruded.faces.length - 1);
+  assert.ok(originalNormal[0] * capNormal[0] + originalNormal[1] * capNormal[1] + originalNormal[2] * capNormal[2] > 0.99,
+    'extrusion cap must preserve the source face outward winding');
   const inset = insetFace(createCubeMesh(), 1, 0.2); validateMesh(inset);
   assert.equal(inset.vertices.length, 12); assert.equal(inset.faces.length, 10);
   const beveled = bevelFace(createCubeMesh(), 0, 0.15, 0.1); validateMesh(beveled);
