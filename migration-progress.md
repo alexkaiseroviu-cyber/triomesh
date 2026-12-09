@@ -1,38 +1,73 @@
-# TRIOMESH Web-to-Expo Migration Worklist
+# TRIOMESH Platform Separation and Migration
 
 ## Architecture decision
 
-Keep the existing Vite/React/Three.js desktop and web application intact. Add a separate Expo application at `apps/mobile` for iOS and Android. Use an Expo DOM component as the initial compatibility bridge for the existing Three.js studio; migrate high-value mobile workflows to native React Native / `@expo/ui` screens incrementally. Do not rewrite or duplicate the geometry engine.
+TRIOMESH is three independent applications: Android, iOS/iPadOS, and desktop. They have separate application code, UI, navigation, platform APIs, lifecycle handling, build/test pipelines, signing, packaging, and release schedules.
 
-## Screen classification
+- Android ownership: `apps/android` — Kotlin + Jetpack Compose.
+- iOS ownership: `apps/ios` — Swift + SwiftUI.
+- Desktop ownership: `apps/desktop` — desktop-first shell and workspace; current root Vite/React/Three.js studio is the UI foundation during migration.
+- Legacy bridge: `apps/mobile` — Expo iOS/Android shell hosting the web UI through Expo DOM. Migration-only; not a production platform target.
 
-| Area | Initial landing | Migration priority |
-|---|---|---|
-| 3D modeling studio | Expo DOM bridge | High; viewport and interaction need native performance evaluation |
-| Project browser | Native screen (planned) | High |
-| Scene/outliner | Existing DOM initially | High |
-| Inspector / tool settings | Existing DOM initially | High |
-| Sculpt, UV, materials, animation, rendering | Existing web workspaces / planned | Later, after engine capabilities mature |
+Only stable platform-neutral contracts and domain logic are shared. The target is a versioned project format and authoritative native geometry/modeling core, with separate Android/JNI, iOS/Swift, and desktop bindings. The existing TypeScript engine is the current reference implementation until native parity is verified.
 
-## Platform requirements
+See [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md) for the full architecture decision and non-negotiable boundaries.
 
-- iOS and Android supported from the same Expo app.
-- Phone layout is viewport-first; tablet can expose more persistent panels.
-- Use the approved TRIOMESH palette: chrome #A1A1A9 / #888890 / #94949C; panels #18181A; controls #3F4045; viewport #000000 with floor #3E4044; interaction accent #8B5CF6 / #C39FFF / #7259C1; text #FFFFFF / #D2D3D8 / #A0A0A2 / #777779; viewport selection #E7395E; axes #CE7474 / #74BC66 / #4678B7; gizmo #DFC065; info #4382EB; status #4B9B69 / #D6A24C / #CC4B4B.
-- Native screens must follow iOS and Android platform conventions rather than simply shrinking desktop UI.
-- No external service is required at runtime for core modeling.
+## Migration phases
 
-## Current status
+### Phase A — Separate platform ownership (architecture boundary established)
+- [x] Create dedicated Android ownership directory and implementation specification.
+- [x] Create dedicated iOS ownership directory and implementation specification.
+- [x] Create dedicated desktop ownership directory and implementation specification.
+- [x] Document shared-engine boundary and separate platform responsibilities.
+- [ ] Create independent native Android Gradle application and build pipeline.
+- [ ] Create independent native iOS Xcode application and build pipeline.
+- [ ] Create packaged desktop shell and independent build pipeline.
+- [ ] Remove Expo DOM bridge from production release paths after native replacements are verified.
 
-- [x] Existing web studio assessed.
-- [x] Expo app shell and router entry added.
-- [x] Existing studio mounted through isolated Expo DOM component.
-- [ ] Expo dependency installation and SDK compatibility verification.
-- [ ] Expo export / typecheck in CI.
-- [ ] Run on iOS and Android devices/simulators.
-- [ ] Replace project browser and scene controls with native screens.
-- [ ] Validate Three.js WebGL context and touch/orbit gestures on both platforms.
+### Phase B — Shared contracts and project format
+- [ ] Specify versioned scene, mesh, material, animation, and project serialization contracts.
+- [ ] Specify stable engine command/query API, identity rules, undo transactions, and error handling.
+- [ ] Add shared cross-platform conformance fixtures before porting behavior.
+- [ ] Define asset references, migrations, recovery, and backward-compatibility policy.
 
-## Known limitation
+### Phase C — Authoritative native engine
+- [ ] Establish native core and stable C ABI.
+- [ ] Port mesh topology and validation with reference parity.
+- [ ] Port deterministic modeling operations and transactional undo.
+- [ ] Add Android/JNI, iOS/Swift, and desktop bindings.
+- [ ] Run identical conformance fixtures against all bindings.
 
-The first Expo milestone reuses the existing web UI inside a DOM component. It does not yet provide a fully native viewport, native editing controls, or verified mobile GPU performance. Those are subsequent migration milestones.
+### Phase D — Independent Android application
+- [ ] Native project browser, workspace navigation, scene hierarchy, inspector, and toolbars.
+- [ ] Android renderer and GPU capability handling.
+- [ ] Touch/stylus workflows, gestures, haptics, accessibility, and lifecycle recovery.
+- [ ] Android file access, import/export, autosave, and crash recovery.
+- [ ] Unit, instrumentation, performance, and physical-device tests.
+
+### Phase E — Independent iOS application
+- [ ] Native SwiftUI project browser, workspace navigation, scene hierarchy, inspector, and toolbars.
+- [ ] Metal rendering integration and GPU capability handling.
+- [ ] Touch/Apple Pencil workflows, gestures, haptics, accessibility, and lifecycle recovery.
+- [ ] Files integration, import/export, autosave, and crash recovery.
+- [ ] XCTest, UI, performance, and physical-device tests.
+
+### Phase F — Independent desktop application
+- [ ] Desktop shell, window lifecycle, menus, and workspace management.
+- [ ] Keyboard shortcuts, mouse/tablet input, docking, panels, and multi-window workflows.
+- [ ] Native filesystem, drag-and-drop, and GPU selection.
+- [ ] Packaged installers, update strategy, signing/notarization as applicable.
+- [ ] Desktop UI, performance, large-scene, and recovery tests.
+
+### Phase G — Cross-platform verification and release
+- [ ] Project-format compatibility and round-trip tests across all three applications.
+- [ ] Shared engine geometry and modeling conformance tests.
+- [ ] Platform-specific accessibility, privacy, security, and performance audits.
+- [ ] Independent release builds, signing, and distribution readiness for Android, iOS, and desktop.
+- [ ] Verify each product on real supported devices/hardware; do not infer device readiness from CI exports.
+
+## Current verified status
+
+The repository now has distinct documented ownership boundaries for Android, iOS, and desktop. This is an architecture/documentation milestone only. It does **not** mean the native Android/iOS apps, native engine, or packaged desktop application have been implemented.
+
+The root Vite/React/Three.js app remains the working desktop/web foundation. The Expo app remains a temporary shared mobile bridge until independently implemented native applications replace it.
