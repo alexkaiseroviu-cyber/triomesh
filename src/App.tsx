@@ -316,16 +316,34 @@ export default function App() {
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
-      if (event.key === 'g' && !(event.target instanceof HTMLInputElement)) { setTool('Move'); emitFeedback('tool'); }
-      if (event.key === 'r' && !(event.target instanceof HTMLInputElement)) { setTool('Rotate'); emitFeedback('tool'); }
-      if (event.key === 's' && !(event.target instanceof HTMLInputElement)) { setTool('Scale'); emitFeedback('tool'); }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && !(event.target instanceof HTMLInputElement) && selected) {
+      const target = event.target;
+      const element = target instanceof HTMLElement ? target : null;
+      // Never steal editing shortcuts or destructive keys from text fields,
+      // selects, or editable content (including future inspector controls).
+      const editingText = target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        Boolean(element?.isContentEditable);
+      if (editingText) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        event.shiftKey ? redo() : undo();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (event.key.toLowerCase() === 'g') { setTool('Move'); emitFeedback('tool'); }
+      if (event.key.toLowerCase() === 'r') { setTool('Rotate'); emitFeedback('tool'); }
+      if (event.key.toLowerCase() === 's') { setTool('Scale'); emitFeedback('tool'); }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selected) {
         event.preventDefault();
         recordHistory();
         const remaining = objects.filter(object => object.id !== selected.id);
-        applyObjects(remaining, remaining[0]?.id ?? 0); emitFeedback('delete');
+        applyObjects(remaining, remaining[0]?.id ?? 0);
+        emitFeedback('delete');
       }
       if (event.key === 'Escape') { setTool('Select'); emitFeedback('tool'); }
     };
