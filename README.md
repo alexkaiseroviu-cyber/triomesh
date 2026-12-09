@@ -2,25 +2,56 @@
 
 Professional 3D modeling, sculpting, animation, simulation, and rendering software.
 
-## Independent platform applications
+## Three independent applications
 
-TRIOMESH is developed and released as three separate applications:
+- **Android:** native Kotlin + Jetpack Compose application in `apps/android`.
+- **iOS / iPadOS:** native Swift + SwiftUI application in `apps/ios`.
+- **Desktop:** independent Electron desktop shell in `apps/desktop`, hosting the root Vite/React/Three.js studio during migration.
 
-- **Android:** native Kotlin / Jetpack Compose application in `apps/android`.
-- **iOS and iPadOS:** native Swift / SwiftUI application in `apps/ios`.
-- **Desktop:** independent desktop application in `apps/desktop`; the current root Vite/React/Three.js studio is its active UI foundation during migration.
+Android and iOS are separate native app targets. They do not share an Expo app, UI, navigation, or platform lifecycle. Desktop has a separate shell and desktop-specific workflows. The old Expo project remains isolated under `apps/mobile` as an optional migration/development bridge only; it is not used by platform CI and is not a release target.
 
-Android and iOS are not one shared Expo product. Their application code, navigation, controls, lifecycle, platform integrations, builds, tests, signing, and releases are independent. Desktop has its own workspace and desktop-specific workflows.
+## Shared technology boundary
 
-## Shared technology
+Only platform-neutral contracts and domain logic are shared. Each app owns its interface, input, rendering integration, storage integration, platform APIs, build, tests, signing, packaging, and release pipeline.
 
-Only platform-neutral components are shared: the versioned project format, engine contracts, deterministic geometry/modeling core, interchange specifications, and conformance test fixtures. Each platform owns its native UI, input, rendering integration, storage integration, packaging, and release pipeline.
+- C ABI draft: `packages/engine-contract/include/triomesh/engine.h`.
+- Project format v1 schema draft: `packages/engine-contract/project-format.schema.json`.
+- Full architecture and migration gates: [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md).
 
-The existing TypeScript mesh engine is the current reference implementation. The target architecture is a shared native geometry core with a stable C ABI and dedicated Android, iOS, and desktop bindings. Native-core parity is not yet complete.
+The TypeScript mesh engine remains the current reference implementation. The authoritative native geometry engine and platform bindings are not yet implemented.
 
-See [Platform Architecture](docs/PLATFORM_ARCHITECTURE.md) for boundaries, responsibilities, and migration gates.
+## Platform build entry points
 
-## Current engineering foundation
+### Android
+
+Requires JDK 17, Android SDK API 36, and Gradle 8.13:
+
+```bash
+gradle -p apps/android assembleDebug
+```
+
+### iOS / iPadOS
+
+Requires macOS and Xcode:
+
+```bash
+xcodebuild -project apps/ios/TRIOMESH.xcodeproj -scheme TRIOMESH -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+```
+
+### Desktop
+
+Requires Node.js 22:
+
+```bash
+npm install
+npm run build
+npm --prefix apps/desktop install
+npm run desktop:dev
+```
+
+For desktop development with a live Vite server, start `npm run dev` and set `TRIOMESH_DEV_SERVER=http://localhost:5173` when launching Electron.
+
+## Existing desktop/web engineering foundation
 
 - Three.js perspective viewport with orbit, pan, and zoom.
 - Scene hierarchy, object selection, and visibility controls.
@@ -32,20 +63,14 @@ See [Platform Architecture](docs/PLATFORM_ARCHITECTURE.md) for boundaries, respo
 
 The current modeling engine is an early foundation, not a production-complete 3D suite. Advanced modeling, sculpting, UV, materials, rigging, animation, simulation, rendering, compositing, interchange, and full project management remain under development.
 
-## Legacy Expo bridge
-
-`apps/mobile` is retained temporarily as a migration-only Expo bridge. It currently hosts the web studio through an Expo DOM component. It is not the final Android or iOS application architecture and must not be used as the production target for either platform. The native Android and iOS applications are separate targets under `apps/android` and `apps/ios`.
-
-## Desktop/web development
-
-From the repository root:
+## Desktop/web development checks
 
 ```bash
 npm install
-npm run dev
 npm test
 npm run typecheck
 npm run build
+npm run desktop:validate
 ```
 
-These commands validate the current root web/desktop foundation only. They do not build or certify the independent native Android, iOS, or packaged desktop applications.
+GitHub Actions validates the desktop/web foundation, native Android build, native iOS simulator build, and shared engine contracts in separate jobs. CI success does not replace physical-device testing, release signing, or store/distribution audits.
