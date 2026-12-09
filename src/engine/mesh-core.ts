@@ -296,13 +296,46 @@ export function removeEdge(mesh: EditableMesh, edgeId: number): EditableMesh {
   const source = rebuildTopology(mesh);
   const edge = source.edges!.find(item => item.id === edgeId);
   if (!edge) throw new Error('Edge does not exist');
-  const a = source.vertexIds!.indexOf(edge.vertexIds[0]), b = source.vertexIds!.indexOf(edge.vertexIds[1]);
-  const removedFaces = new Set<number>();
-  source.faces.forEach((face, faceIndex) => {
-    for (let i = 0; i < face.length; i++) if (edgeKey(face[i], face[(i + 1) % face.length]) === edgeKey(a, b)) removedFaces.add(faceIndex);
-  });
-  return finalize(source.vertices, source.faces.filter((_face, i) => !removedFaces.has(i)), source, source.vertexIds,
-    source.faceIds!.filter((_id, i) => !removedFaces.has(i)), source.edges!.filter(item => item.id !== edgeId));
+  if (edge.faceIds.length > 2) throw new Error('Cannot delete a non-manifold edge; repair its incident faces first');
+  if (edge.faceIds.length === 2) {
+    const a = source.vertexIds!.indexOf(edge.vertexIds[0]);
+    const b = source.vertexIds!.indexOf(edge.vertexIds[1]);
+    const faceIndexes = edge.faceIds.map(id => source.faceIds!.indexOf(id));
+    const first = source.faces[faceIndexes[0]];
+    const second = source.faces[faceIndexes[1]];
+    const boundaryPath = (face: MeshFace, from: number, to: number): number[] => {
+      const start = face.indexOf(from);
+      if (start < 0 || !face.includes(to)) throw new Error('Edge incidence is inconsistent');
+      const path = [from];
+      for (let step = 1; step <= face.length; step++) {
+        const vertex = face[(start - step + face.length) % face.length];
+        path.push(vertex);
+        if (vertex === to) return path;
+      }
+      throw new Error('Cannot trace edge boundary');
+    };
+    const merged = [
+      ...boundaryPath(first, a, b).slice(0, -1),
+      ...boundaryPath(second, b, a).slice(0, -1),
+    ];
+    if (merged.length < 3 || new Set(merged).size !== merged.length) {
+      throw new Error('Edge deletion would create an invalid face');
+    }
+    const faces = source.faces.filter((_face, index) => !faceIndexes.includes(index));
+    faces.push(merged);
+    const faceIds = source.faceIds!.filter((_id, index) => !faceIndexes.includes(index));
+    faceIds.push(allocateId(source));
+    return finalize(source.vertices, faces, source, source.vertexIds, faceIds,
+      source.edges!.filter(item => item.id !== edgeId));
+  }
+  if (edge.faceIds.length === 1) {
+    const faceId = edge.faceIds[0];
+    const faceIndex = source.faceIds!.indexOf(faceId);
+    return finalize(source.vertices, source.faces.filter((_face, index) => index !== faceIndex), source,
+      source.vertexIds, source.faceIds!.filter(id => id !== faceId), source.edges!.filter(item => item.id !== edgeId));
+  }
+  return finalize(source.vertices, source.faces, source, source.vertexIds, source.faceIds,
+    source.edges!.filter(item => item.id !== edgeId));
 }
 
 export function removeVertex(mesh: EditableMesh, vertexId: number): EditableMesh {
