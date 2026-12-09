@@ -210,6 +210,45 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
     if (!editMode && selectedMesh?.visible) { current.selectionOutline = new THREE.BoxHelper(selectedMesh, '#E7395E'); (current.selectionOutline.material as THREE.LineBasicMaterial).depthTest = false; current.selectionOutline.renderOrder = 6; current.selectionOutline.update(); current.scene.add(current.selectionOutline); }
     const activeObject = objects.find(object => object.id === selectedId);
     const activeMesh = current.meshes.get(selectedId);
+    const oldOverlay = current.scene.getObjectByName('__triomesh_element_overlay__');
+    if (oldOverlay) {
+      current.scene.remove(oldOverlay);
+      oldOverlay.traverse(item => {
+        const resource = item as THREE.Object3D & { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
+        resource.geometry?.dispose();
+        if (Array.isArray(resource.material)) resource.material.forEach(material => material.dispose());
+        else resource.material?.dispose();
+      });
+    }
+    if (editMode && activeObject?.mesh && activeMesh?.visible) {
+      const overlay = new THREE.Group(); overlay.name = '__triomesh_element_overlay__';
+      const meshData = activeObject.mesh;
+      const vertexIds = meshData.vertexIds ?? meshData.vertices.map((_v, index) => index + 1);
+      const vertexPositions = meshData.vertices.flatMap(vertex => [...vertex]);
+      const vertexColors = meshData.vertices.flatMap((_vertex, index) => selectedElementId === vertexIds[index] && elementMode === 'vertex' ? [0.91, 0.22, 0.37] : [0.63, 0.63, 0.66]);
+      const vertexGeometry = new THREE.BufferGeometry();
+      vertexGeometry.setAttribute('position', new THREE.Float32BufferAttribute(vertexPositions, 3));
+      vertexGeometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
+      const vertexPoints = new THREE.Points(vertexGeometry, new THREE.PointsMaterial({ size: 0.105, vertexColors: true, sizeAttenuation: true, depthTest: false }));
+      overlay.add(vertexPoints);
+      const topology = buildTopology(meshData);
+      const indexById = new Map(vertexIds.map((id, index) => [id, index]));
+      const edgePositions: number[] = [], edgeColors: number[] = [];
+      topology.edges.forEach(edge => {
+        const a = indexById.get(edge.vertexIds[0]), b = indexById.get(edge.vertexIds[1]);
+        if (a === undefined || b === undefined) return;
+        edgePositions.push(...meshData.vertices[a], ...meshData.vertices[b]);
+        const color = selectedElementId === edge.id && elementMode === 'edge' ? [0.91, 0.22, 0.37] : [0.48, 0.49, 0.52];
+        edgeColors.push(...color, ...color);
+      });
+      const edgeGeometry = new THREE.BufferGeometry();
+      edgeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(edgePositions, 3));
+      edgeGeometry.setAttribute('color', new THREE.Float32BufferAttribute(edgeColors, 3));
+      overlay.add(new THREE.LineSegments(edgeGeometry, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false })));
+      overlay.position.copy(activeMesh.position); overlay.rotation.copy(activeMesh.rotation); overlay.scale.copy(activeMesh.scale);
+      overlay.traverse(item => { item.renderOrder = 7; });
+      current.scene.add(overlay);
+    }
     if (editMode && activeObject?.mesh && activeMesh?.visible && activeObject.mesh.faces[selectedFace]) {
       const face = activeObject.mesh.faces[selectedFace];
       const points = face.map(index => new THREE.Vector3(...activeObject.mesh!.vertices[index]));
@@ -218,7 +257,7 @@ function Viewport({ objects, onSelect, selectedId, tool, snapEnabled, onTransfor
       current.faceOutline.position.copy(activeMesh.position); current.faceOutline.rotation.copy(activeMesh.rotation); current.faceOutline.scale.copy(activeMesh.scale);
       current.faceOutline.renderOrder = 5; current.scene.add(current.faceOutline);
     }
-  }, [objects, selectedId, editMode, selectedFace]);
+  }, [objects, selectedId, editMode, selectedFace, elementMode, selectedElementId]);
 
   useEffect(() => {
     const current = runtime.current; if (!current) return;
@@ -426,7 +465,7 @@ export default function App() {
         <div className="rail-separator"/><button className={snapEnabled?'rail-tool active':'rail-tool'} title={snapEnabled?'Disable transform snapping':'Enable transform snapping'} aria-pressed={snapEnabled} onClick={()=>{setSnapEnabled(value=>!value);emitFeedback('toggle');}}><Magnet size={17}/></button><button className="rail-tool" title="Viewport grid is coming soon" disabled aria-disabled="true"><Grid3X3 size={17}/></button><div className="rail-spacer"/><button className="rail-tool" title="Feedback settings" aria-label="Feedback settings" onClick={()=>{setShowFeedbackSettings(true);emitFeedback("selection");}}><Settings2 size={18}/></button>
       </aside>
       {showOutliner && <aside className="outliner panel"><div className="panel-heading"><div><Layers3 size={15}/><span>SCENE HIERARCHY</span></div><button className="small-icon" onClick={()=>addObject('box')}><Plus size={15}/></button></div><label className="outliner-search"><Search size={13}/><input type="search" aria-label="Search scene objects" placeholder="Search objects" value={outlinerQuery} onChange={event=>setOutlinerQuery(event.target.value)}/></label><div className="tree-group"><div className="tree-group-label"><ChevronDown size={13}/> SCENE COLLECTION</div>{objects.filter(object=>object.name.toLowerCase().includes(outlinerQuery.trim().toLowerCase())).map(object=><div key={object.id} className={selectedId===object.id?'object-row selected':'object-row'} onClick={()=>{setSelectedId(object.id);emitFeedback('selection');}}><span className="tree-indent"/>{object.kind==='sphere'?<Circle size={14}/>:object.kind==='cone'?<Cone size={14}/>:<Cuboid size={14}/>}<span className="object-name">{object.name}</span><button className="visibility-button" onClick={event=>{event.stopPropagation();updateObject(object.id,{visible:!object.visible});}}>{object.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div><div className="outliner-footer">{objects.length} OBJECT{objects.length===1?'':'S'} <span>·</span> 1 COLLECTION</div></aside>}
-      <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span></div><div className="viewport-actions">{editMode&&<><button className={elementMode==='vertex'?'viewport-action active':'viewport-action'} onClick={()=>{setElementMode('vertex');setSelectedElementId(null);}}>Vertex</button><button className={elementMode==='edge'?'viewport-action active':'viewport-action'} onClick={()=>{setElementMode('edge');setSelectedElementId(null);}}>Edge</button><button className={elementMode==='face'?'viewport-action active':'viewport-action'} onClick={()=>{setElementMode('face');setSelectedElementId(null);}}>Face</button>{elementMode==='face'&&<><button className="viewport-action active" onClick={()=>applyFaceOperation('extrude')}>Extrude</button><button className="viewport-action active" onClick={()=>applyFaceOperation('inset')}>Inset</button><button className="viewport-action active" onClick={()=>applyFaceOperation('bevel')}>Bevel</button></> }</>}<button className="viewport-action active" disabled title="Viewport shading modes are coming soon" aria-disabled="true"><Square size={14}/></button><button className="viewport-action" disabled title="Viewport grid display is coming soon" aria-disabled="true"><Grid3X3 size={14}/></button><button className="viewport-action" disabled title="Camera view is coming soon" aria-disabled="true"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} snapEnabled={snapEnabled} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform} editMode={editMode} selectedFace={selectedFace} onSelectFace={setSelectedFace} elementMode={elementMode} onSelectElement={setSelectedElementId}/><div className="viewport-status"><button className="mode-switch" onClick={()=>editMode?setEditMode(false):ensureEditableMesh()}>{editMode?'EDIT MODE · Return to Object':'OBJECT MODE · Enter Edit'}</button><span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
+      <section className="viewport-region"><div className="viewport-toolbar"><div className="tool-context"><span className="context-icon"><MousePointer2 size={14}/></span><span>{tool}</span><span className="context-divider"/><span className="context-muted">Global</span></div><div className="viewport-actions">{editMode&&<><button className={elementMode==='vertex'?'viewport-action active':'viewport-action'} onClick={()=>{setElementMode('vertex');setSelectedElementId(null);}}>Vertex</button><button className={elementMode==='edge'?'viewport-action active':'viewport-action'} onClick={()=>{setElementMode('edge');setSelectedElementId(null);}}>Edge</button><button className={elementMode==='face'?'viewport-action active':'viewport-action'} onClick={()=>{setElementMode('face');setSelectedElementId(null);}}>Face</button>{elementMode==='face'&&<><button className="viewport-action active" onClick={()=>applyFaceOperation('extrude')}>Extrude</button><button className="viewport-action active" onClick={()=>applyFaceOperation('inset')}>Inset</button><button className="viewport-action active" onClick={()=>applyFaceOperation('bevel')}>Bevel</button></> }</>}<button className="viewport-action active" disabled title="Viewport shading modes are coming soon" aria-disabled="true"><Square size={14}/></button><button className="viewport-action" disabled title="Viewport grid display is coming soon" aria-disabled="true"><Grid3X3 size={14}/></button><button className="viewport-action" disabled title="Camera view is coming soon" aria-disabled="true"><Camera size={14}/></button></div></div><Viewport objects={objects} selectedId={selectedId} onSelect={setSelectedId} tool={tool} snapEnabled={snapEnabled} onTransform={handleTransform} onTransformStart={startTransform} onTransformEnd={endTransform} editMode={editMode} selectedFace={selectedFace} onSelectFace={setSelectedFace} elementMode={elementMode} onSelectElement={setSelectedElementId}/><div className="viewport-status"><button className="mode-switch" onClick={()=>editMode?setEditMode(false):ensureEditableMesh()}>{editMode?'EDIT MODE · Return to Object':'OBJECT MODE · Enter Edit'}</button>{editMode&&<><span className="status-sep">/</span><span>{elementMode.toUpperCase()} {selectedElementId===null?'—':'#'+selectedElementId}</span></>}<span className="status-sep">/</span><span>{objects.length} OBJECT{objects.length===1?'':'S'}</span><span className="status-spacer"/><span>TRIOMESH ENGINE <b>0.2.0</b></span></div></section>
       {showInspector && <aside className="inspector panel"><div className="inspector-tabs"><span className="inspector-tab active" aria-current="page"><SlidersHorizontal size={14}/> Properties</span><button className="inspector-tab" disabled title="Modifier stack is coming soon" aria-disabled="true"><Layers3 size={14}/> Modifiers</button></div><div className="inspector-content">
         <div className="selected-object"><div className="selected-object-icon"><Cuboid size={18}/></div><div><strong>{selected?.name ?? 'No object'}</strong><span>Mesh Object</span></div><button className="small-icon" onClick={()=>{if(!selected)return;recordHistory();applyObjects(objects.filter(object=>object.id!==selected.id),objects.find(object=>object.id!==selected.id)?.id ?? 0);emitFeedback('delete');}} title="Delete selected object"><Menu size={15}/></button></div>
         {selected && <><section className="property-section"><div className="section-title"><ChevronDown size={13}/> TRANSFORM</div>
