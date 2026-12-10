@@ -1,3 +1,4 @@
+import Foundation
 import simd
 
 /// Column-major 4x4 matrix helpers for the Metal viewport.
