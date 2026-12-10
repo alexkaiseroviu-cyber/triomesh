@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define TRIOMESH_ENGINE_ABI_VERSION 1u
+#define TRIOMESH_ENGINE_ABI_VERSION 2u
 #define TRIOMESH_PROJECT_FORMAT_VERSION 1u
 
 typedef struct triomesh_engine_handle triomesh_engine_handle;
@@ -21,7 +21,9 @@ typedef enum triomesh_status {
 } triomesh_status;
 
 typedef enum triomesh_primitive_type {
-    TRIOMESH_PRIMITIVE_CUBE = 1
+    TRIOMESH_PRIMITIVE_CUBE = 1,
+    TRIOMESH_PRIMITIVE_SPHERE = 2,
+    TRIOMESH_PRIMITIVE_CONE = 3
 } triomesh_primitive_type;
 
 typedef struct triomesh_engine_info {
@@ -35,6 +37,32 @@ typedef struct triomesh_mesh_info {
     uint32_t vertex_count;
     uint32_t face_count;
 } triomesh_mesh_info;
+
+/*
+ * Interleaved render vertex: position + normal, 6 floats, no padding.
+ * Positions and normals are finite; normals are unit length.
+ */
+typedef struct triomesh_vertex {
+    float x;
+    float y;
+    float z;
+    float nx;
+    float ny;
+    float nz;
+} triomesh_vertex;
+
+/*
+ * Validated mesh snapshot. The engine allocates vertices/indices; the caller
+ * owns them after a successful get and must release them exactly once with
+ * triomesh_engine_release_mesh_buffers. Never free them directly and never
+ * mutate them.
+ */
+typedef struct triomesh_mesh_buffers {
+    triomesh_vertex *vertices;
+    uint32_t *indices;
+    uint32_t vertex_count;
+    uint32_t index_count;
+} triomesh_mesh_buffers;
 
 /* Engine operations synchronize internally. Never destroy a handle while in use. */
 triomesh_status triomesh_engine_get_info(triomesh_engine_info *out_info);
@@ -59,6 +87,12 @@ triomesh_status triomesh_engine_get_object_count(
     triomesh_engine_handle *engine,
     uint64_t *out_count
 );
+triomesh_status triomesh_engine_get_mesh_buffers(
+    triomesh_engine_handle *engine,
+    uint64_t object_id,
+    triomesh_mesh_buffers *out_buffers
+);
+void triomesh_engine_release_mesh_buffers(triomesh_mesh_buffers *buffers);
 
 #ifdef __cplusplus
 }

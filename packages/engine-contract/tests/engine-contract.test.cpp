@@ -35,8 +35,8 @@ int main() {
     assert(triomesh_engine_get_mesh_info(engine, id, &mesh) == TRIOMESH_STATUS_OK);
     assert(mesh.object_id == id);
     assert(mesh.primitive_type == TRIOMESH_PRIMITIVE_CUBE);
-    assert(mesh.vertex_count == 8);
-    assert(mesh.face_count == 6);
+    assert(mesh.vertex_count == 24);
+    assert(mesh.face_count == 12);
 
     assert(triomesh_engine_add_primitive(engine, TRIOMESH_PRIMITIVE_CUBE, "", &id) == TRIOMESH_STATUS_INVALID_ARGUMENT);
     assert(id == 0);
