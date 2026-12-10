@@ -24,8 +24,10 @@ See [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md).
 - [x] First CI run passed all four configured jobs on commit `4cc1ac9`.
 - [x] Implement initial Android OpenGL ES viewport with orbit, pinch zoom, cube creation, and camera reset.
 - [x] Implement initial iOS SceneKit viewport with camera gestures and Cube/Sphere/Cone creation.
-- [ ] Verify the latest native viewport changes in CI and fix any failures.
-- [ ] Add full platform-native project browser, workspace navigation, hierarchy, inspector, and toolbars.
+- [x] Verify iOS simulator build on commit `11efae7`; CI run #168 passed.
+- [x] Implement adaptive iOS scene hierarchy, object selection, rename, duplicate, delete, and compact inspector sheet.
+- [ ] Verify adaptive iOS workspace changes in CI and fix any failures.
+- [ ] Add native project browser, persistence, import/export, undo/redo, and editable modeling operations.
 - [ ] Add desktop installers, updates, signing/notarization, and release workflow.
 
 ## Phase B — Shared contracts and project format
@@ -55,10 +57,11 @@ See [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md).
 ## Phase E — Independent iOS studio
 
 - [x] Initial native SceneKit viewport, camera gestures, and primitive creation.
+- [x] Adaptive hierarchy/inspector workspace with selection, rename, duplicate, and delete.
 - [ ] Production renderer strategy and native geometry-engine binding.
-- [ ] SwiftUI project browser, scene hierarchy, inspector, and toolbars.
-- [ ] Touch/Apple Pencil workflows, gestures, haptics, accessibility, and lifecycle recovery.
-- [ ] Files integration, import/export, autosave, and crash recovery.
+- [ ] Project browser, project persistence, import/export, and recovery.
+- [ ] Editable topology, transforms, modeling operations, and transactional undo/redo.
+- [ ] Touch/Apple Pencil workflows, haptics, accessibility, and lifecycle recovery.
 - [ ] XCTest, UI, performance, and physical-device tests.
 
 ## Phase F — Independent desktop product
@@ -81,8 +84,8 @@ See [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md).
 
 ## Current status
 
-Three independent application targets are present. Android now has an initial native OpenGL ES viewport; iOS/iPadOS has an initial native SceneKit viewport; desktop has an independent Electron shell around the existing Three.js studio. The most recent baseline CI passed all four configured jobs before these native viewport updates. CI for the new commits is pending.
+The platform split is established. Android has an initial native OpenGL ES viewport. iOS/iPadOS now has an adaptive SwiftUI workspace around a SceneKit viewport, with basic scene hierarchy and object-management actions. Desktop remains an Electron shell around the existing Three.js studio.
 
-These viewports are initial native milestones, not production modeling engines. The C ABI and project schema remain drafts; no authoritative shared native engine or platform bindings exist yet. Object selection/transforms, editable topology, mesh operations, complete project management, platform testing, packaging, signing, and store/release readiness remain outstanding.
+CI run #168 passed all four configured jobs for commit `11efae7`. The newer adaptive iOS workspace changes have been committed separately and are awaiting their own CI result.
 
-Do not mark a platform or feature complete until implemented, tested, and verified on that platform.
+The C ABI and project schema remain drafts; no authoritative shared native engine or platform bindings exist yet. None of the three applications is production-release ready. Do not mark a platform or feature complete until implemented, tested, and verified on that platform.
