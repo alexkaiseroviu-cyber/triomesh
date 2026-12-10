@@ -10,7 +10,7 @@ private enum StudioPalette {
     static let secondary = Color(red: 161.0 / 255.0, green: 161.0 / 255.0, blue: 169.0 / 255.0)
 }
 
-private struct SceneObject: Identifiable, Equatable {
+struct SceneObject: Identifiable, Equatable {
     let id: UUID
     var name: String
     var kind: PrimitiveKind
