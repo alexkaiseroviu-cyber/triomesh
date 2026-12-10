@@ -31,9 +31,9 @@ vertex VertexOut triomesh_vertex_main(const device EngineVertexIn *vertices [[bu
     out.position = uniforms.viewProjectionMatrix * worldPosition;
     out.worldPosition = worldPosition.xyz;
 
-    const float3x3 model = float3x3(uniforms.modelMatrix.columns.0.xyz,
-                                    uniforms.modelMatrix.columns.1.xyz,
-                                    uniforms.modelMatrix.columns.2.xyz);
+    const float3x3 model = float3x3(uniforms.modelMatrix[0].xyz,
+                                    uniforms.modelMatrix[1].xyz,
+                                    uniforms.modelMatrix[2].xyz);
     out.worldNormal = transpose(inverse(model)) * float3(in.normal);
     return out;
 }
