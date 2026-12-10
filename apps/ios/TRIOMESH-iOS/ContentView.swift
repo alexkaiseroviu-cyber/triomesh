@@ -3,12 +3,29 @@ import UIKit
 import UniformTypeIdentifiers
 
 private enum StudioPalette {
-    static let background = Color(red: 8.0 / 255.0, green: 9.0 / 255.0, blue: 11.0 / 255.0)
-    static let panel = Color(red: 23.0 / 255.0, green: 25.0 / 255.0, blue: 29.0 / 255.0)
-    static let raised = Color(red: 32.0 / 255.0, green: 35.0 / 255.0, blue: 40.0 / 255.0)
-    static let accent = Color(red: 214.0 / 255.0, green: 189.0 / 255.0, blue: 138.0 / 255.0)
-    static let active = Color(red: 197.0 / 255.0, green: 164.0 / 255.0, blue: 109.0 / 255.0)
-    static let secondary = Color(red: 174.0 / 255.0, green: 180.0 / 255.0, blue: 188.0 / 255.0)
+    static let chromeTop = Color(red: 161.0 / 255.0, green: 161.0 / 255.0, blue: 169.0 / 255.0)
+    static let chromeBottom = Color(red: 136.0 / 255.0, green: 136.0 / 255.0, blue: 144.0 / 255.0)
+    static let divider = Color(red: 148.0 / 255.0, green: 148.0 / 255.0, blue: 156.0 / 255.0)
+    static let panel = Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 26.0 / 255.0)
+    static let input = Color(red: 63.0 / 255.0, green: 64.0 / 255.0, blue: 69.0 / 255.0)
+    static let viewport = Color.black
+    static let floor = Color(red: 62.0 / 255.0, green: 64.0 / 255.0, blue: 68.0 / 255.0)
+    static let accent = Color(red: 139.0 / 255.0, green: 92.0 / 255.0, blue: 246.0 / 255.0)
+    static let hover = Color(red: 195.0 / 255.0, green: 159.0 / 255.0, blue: 255.0 / 255.0)
+    static let pressed = Color(red: 114.0 / 255.0, green: 89.0 / 255.0, blue: 193.0 / 255.0)
+    static let textPrimary = Color.white
+    static let textBody = Color(red: 210.0 / 255.0, green: 211.0 / 255.0, blue: 216.0 / 255.0)
+    static let textSecondary = Color(red: 160.0 / 255.0, green: 160.0 / 255.0, blue: 162.0 / 255.0)
+    static let disabled = Color(red: 119.0 / 255.0, green: 119.0 / 255.0, blue: 121.0 / 255.0)
+    static let selection = Color(red: 231.0 / 255.0, green: 57.0 / 255.0, blue: 94.0 / 255.0)
+    static let axisX = Color(red: 206.0 / 255.0, green: 116.0 / 255.0, blue: 116.0 / 255.0)
+    static let axisY = Color(red: 116.0 / 255.0, green: 188.0 / 255.0, blue: 102.0 / 255.0)
+    static let axisZ = Color(red: 70.0 / 255.0, green: 120.0 / 255.0, blue: 183.0 / 255.0)
+    static let transform = Color(red: 223.0 / 255.0, green: 192.0 / 255.0, blue: 101.0 / 255.0)
+    static let info = Color(red: 67.0 / 255.0, green: 130.0 / 255.0, blue: 235.0 / 255.0)
+    static let success = Color(red: 75.0 / 255.0, green: 155.0 / 255.0, blue: 105.0 / 255.0)
+    static let warning = Color(red: 214.0 / 255.0, green: 162.0 / 255.0, blue: 76.0 / 255.0)
+    static let error = Color(red: 204.0 / 255.0, green: 75.0 / 255.0, blue: 75.0 / 255.0)
 }
 
 private extension UTType {
@@ -323,7 +340,7 @@ final class WorkspaceScene: ObservableObject {
                     scale: SIMD3(object.scale.x, object.scale.y, object.scale.z)
                 ),
                 kind: object.kind,
-                color: SIMD4<Float>(0.84, 0.74, 0.54, 1),
+                color: SIMD4<Float>(210.0 / 255.0, 211.0 / 255.0, 216.0 / 255.0, 1),
                 mesh: mesh
             ))
         }
@@ -585,7 +602,7 @@ struct ContentView: View {
             footer
         }
         .padding(14)
-        .background(StudioPalette.background.ignoresSafeArea())
+        .background(StudioPalette.chromeTop.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
@@ -598,7 +615,7 @@ struct ContentView: View {
         .sheet(isPresented: $inspectorPresented) {
             inspector
                 .padding(14)
-                .background(StudioPalette.background.ignoresSafeArea())
+                .background(StudioPalette.chromeTop.ignoresSafeArea())
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -708,13 +725,13 @@ struct ContentView: View {
     private var viewportColumn: some View {
         VStack(spacing: 10) {
             MetalViewportView(workspace: workspace)
-            .background(StudioPalette.panel)
+            .background(StudioPalette.viewport)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(alignment: .topLeading) {
                 Text("PERSPECTIVE")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .tracking(1)
-                    .foregroundStyle(StudioPalette.secondary)
+                    .foregroundStyle(StudioPalette.textSecondary)
                     .padding(12)
                     .allowsHitTesting(false)
             }
@@ -722,7 +739,7 @@ struct ContentView: View {
                 Text("DRAG TO ORBIT  ·  PINCH TO ZOOM")
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .tracking(0.8)
-                    .foregroundStyle(StudioPalette.secondary)
+                    .foregroundStyle(StudioPalette.textSecondary)
                     .padding(.bottom, 12)
                     .allowsHitTesting(false)
             }
@@ -743,7 +760,7 @@ struct ContentView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
-                        .foregroundStyle(StudioPalette.background)
+                        .foregroundStyle(StudioPalette.textPrimary)
                         .background(StudioPalette.accent, in: RoundedRectangle(cornerRadius: 9))
                 }
                 .accessibilityLabel("Add \(kind.title)")
@@ -758,6 +775,8 @@ struct ContentView: View {
             }
             .accessibilityLabel("Reset camera")
         }
+        .padding(8)
+        .background(StudioPalette.chromeBottom, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var hierarchy: some View {
@@ -776,11 +795,11 @@ struct ContentView: View {
                                 Spacer(minLength: 0)
                             }
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.secondary)
+                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.textSecondary)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 10)
                             .background(
-                                workspace.selectedID == item.id ? StudioPalette.active.opacity(0.28) : Color.clear,
+                                workspace.selectedID == item.id ? StudioPalette.pressed.opacity(0.28) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 7)
                             )
                         }
@@ -800,7 +819,7 @@ struct ContentView: View {
             if let item = workspace.selectedObject {
                 Text("NAME")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(StudioPalette.secondary)
+                    .foregroundStyle(StudioPalette.textSecondary)
 
                 TextField(
                     "Object name",
@@ -818,6 +837,7 @@ struct ContentView: View {
                 )
                 .font(.system(size: 12))
                 .textFieldStyle(.roundedBorder)
+                .tint(StudioPalette.accent)
 
                 HStack {
                     Text("TYPE")
@@ -827,13 +847,13 @@ struct ContentView: View {
                 }
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
 
-                Divider().overlay(StudioPalette.secondary.opacity(0.25))
+                Divider().overlay(StudioPalette.textSecondary.opacity(0.25))
 
                 ForEach(TransformChannel.allCases) { channel in
                     transformControls(for: item, channel: channel)
                 }
 
-                Divider().overlay(StudioPalette.secondary.opacity(0.25))
+                Divider().overlay(StudioPalette.textSecondary.opacity(0.25))
 
                 HStack(spacing: 8) {
                     Button(action: workspace.duplicateSelected) {
@@ -871,13 +891,13 @@ struct ContentView: View {
             Text(channel.rawValue)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                 .tracking(0.8)
-                .foregroundStyle(StudioPalette.secondary)
+                .foregroundStyle(StudioPalette.textSecondary)
 
             ForEach(0..<3, id: \.self) { axis in
                 HStack(spacing: 8) {
                     Text(["X", "Y", "Z"][axis])
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(StudioPalette.secondary)
+                        .foregroundStyle(StudioPalette.textSecondary)
                         .frame(width: 12)
 
                     Slider(
@@ -898,7 +918,7 @@ struct ContentView: View {
                             }
                         }
                     )
-                    .tint(StudioPalette.active)
+                    .tint(StudioPalette.pressed)
 
                     let value = Double(workspace.transformValue(id: item.id, channel: channel, axis: axis))
                     Text((channel == .rotation ? String(format: "%.0f", value) : String(format: "%.2f", value)) + channel.suffix)
@@ -921,11 +941,11 @@ struct ContentView: View {
                         Label(item.name, systemImage: item.kind.symbol)
                             .font(.system(size: 10, weight: .semibold))
                             .lineLimit(1)
-                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.secondary)
+                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.textSecondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
                             .background(
-                                workspace.selectedID == item.id ? StudioPalette.active.opacity(0.3) : StudioPalette.panel,
+                                workspace.selectedID == item.id ? StudioPalette.pressed.opacity(0.3) : StudioPalette.panel,
                                 in: Capsule()
                             )
                     }
@@ -938,20 +958,23 @@ struct ContentView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(workspace.autosaveError == nil ? StudioPalette.active : .red)
+                .fill(workspace.autosaveError == nil ? StudioPalette.success : StudioPalette.error)
                 .frame(width: 6, height: 6)
             Text(workspace.autosaveError == nil
                  ? (workspace.lastSavedAt == nil ? "LOCAL AUTOSAVE READY" : "SAVED LOCALLY")
                  : "AUTOSAVE ERROR")
             Spacer()
             Text(workspace.isEngineReady ? "NATIVE ENGINE" : "ENGINE OFFLINE")
-                .foregroundStyle(workspace.isEngineReady ? StudioPalette.secondary : .red)
+                .foregroundStyle(workspace.isEngineReady ? StudioPalette.textSecondary : StudioPalette.error)
             Text("·")
             Text("\(workspace.objects.count) OBJECT\(workspace.objects.count == 1 ? "" : "S")")
         }
         .font(.system(size: 9, weight: .medium, design: .monospaced))
         .tracking(0.7)
-        .foregroundStyle(StudioPalette.secondary)
+        .foregroundStyle(Color.black)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(StudioPalette.chromeBottom, in: RoundedRectangle(cornerRadius: 9))
     }
 
     private func panelHeading(_ title: String, detail: String) -> some View {
@@ -962,7 +985,7 @@ struct ContentView: View {
             Spacer(minLength: 4)
             Text(detail)
                 .font(.system(size: 8, weight: .medium, design: .monospaced))
-                .foregroundStyle(StudioPalette.secondary)
+                .foregroundStyle(StudioPalette.textSecondary)
         }
         .foregroundStyle(.white)
     }
