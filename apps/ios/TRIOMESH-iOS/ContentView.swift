@@ -272,10 +272,6 @@ final class WorkspaceScene: ObservableObject {
         }
     }
 
-    deinit {
-        autosaveTask?.cancel()
-    }
-
     private func configureScene() {
         scene.background.contents = UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1)
 
@@ -432,8 +428,9 @@ final class WorkspaceScene: ObservableObject {
     }
 
     func select(_ id: UUID) {
-        guard nodes[id] != nil else { return }
+        guard nodes[id] != nil, selectedID != id else { return }
         selectedID = id
+        scheduleAutosave()
     }
 
     func renameSelected(_ name: String) {
@@ -480,9 +477,9 @@ final class WorkspaceScene: ObservableObject {
     func transformValue(id: UUID, channel: TransformChannel, axis: Int) -> Float {
         guard let object = objects.first(where: { $0.id == id }) else { return 0 }
         switch channel {
-        case .position: object.position.value(at: axis)
-        case .rotation: object.rotation.value(at: axis)
-        case .scale: object.scale.value(at: axis)
+        case .position: return object.position.value(at: axis)
+        case .rotation: return object.rotation.value(at: axis)
+        case .scale: return object.scale.value(at: axis)
         }
     }
 
@@ -832,10 +829,20 @@ struct ContentView: View {
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .foregroundStyle(StudioPalette.secondary)
 
-                TextField("Object name", text: Binding(
-                    get: { workspace.selectedObject?.name ?? item.name },
-                    set: { workspace.renameSelected($0) }
-                ))
+                TextField(
+                    "Object name",
+                    text: Binding(
+                        get: { workspace.selectedObject?.name ?? item.name },
+                        set: { workspace.renameSelected($0) }
+                    ),
+                    onEditingChanged: { editing in
+                        if editing {
+                            workspace.beginContinuousEdit()
+                        } else {
+                            workspace.endContinuousEdit()
+                        }
+                    }
+                )
                 .font(.system(size: 12))
                 .textFieldStyle(.roundedBorder)
 
@@ -920,13 +927,8 @@ struct ContentView: View {
                     )
                     .tint(StudioPalette.active)
 
-                    Text(
-                        String(
-                            format: channel == .rotation ? "%.0f%@" : "%.2f%@",
-                            workspace.transformValue(id: item.id, channel: channel, axis: axis),
-                            channel.suffix
-                        )
-                    )
+                    let value = Double(workspace.transformValue(id: item.id, channel: channel, axis: axis))
+                    Text((channel == .rotation ? String(format: "%.0f", value) : String(format: "%.2f", value)) + channel.suffix)
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(.white)
                     .frame(width: 48, alignment: .trailing)
