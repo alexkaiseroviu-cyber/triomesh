@@ -3,42 +3,17 @@
 ## Decision
 
 TRIOMESH is three independent applications:
-
-- **Android:** native Kotlin + Jetpack Compose application in `apps/android`.
-- **iOS/iPadOS:** native Swift + SwiftUI application in `apps/ios`.
-- **Desktop:** independent Electron desktop shell and desktop-first workspace in `apps/desktop`, using the root Vite/React/Three.js studio during migration.
+- **Android:** native Kotlin + Jetpack Compose application in apps/android.
+- **iOS/iPadOS:** native Swift + SwiftUI application in apps/ios.
+- **Desktop:** independent Electron desktop shell and desktop-first workspace in apps/desktop, using the root Vite/React/Three.js studio during migration.
 
 These applications have independent UI, navigation, platform lifecycle, OS integrations, build/test pipelines, packaging, signing, and release schedules. No app imports another platform's UI or runtime.
 
-## Current repository boundaries
+## Shared foundation
 
-```text
-apps/
-  android/       # Native Kotlin / Compose / Gradle app
-  ios/           # Native SwiftUI / Xcode app + Swift package
-  desktop/       # Electron desktop shell and preload boundary
-  mobile/        # Legacy Expo bridge; migration-only, not a product target
-packages/
-  engine-contract/
-    include/triomesh/engine.h
-    project-format.schema.json
-src/             # Current desktop studio and TypeScript engine reference
-tests/           # Current TypeScript engine regression tests
-docs/            # Architecture and migration documentation
-```
+Only stable, platform-neutral contracts and domain assets may be shared: versioned project format, geometry/modeling contract, interchange specifications, and platform-neutral algorithms.
 
-## Shared foundation (not shared applications)
-
-Only stable, platform-neutral contracts and domain assets may be shared:
-
-1. Versioned TRIOMESH project format.
-2. Geometry/modeling engine contract and deterministic behavior.
-3. Interchange specifications and conformance fixtures.
-4. Platform-neutral algorithms that do not depend on UI, lifecycle, filesystem, or rendering APIs.
-
-The stable C ABI draft is `packages/engine-contract/include/triomesh/engine.h`. The project format v1 schema draft is `packages/engine-contract/project-format.schema.json`. These are contracts only; a production native engine and serializer are not yet implemented.
-
-The existing TypeScript mesh engine is the current reference implementation. The target is an authoritative native geometry core with separate bindings: JNI/NDK for Android, Swift/C interoperability for iOS, and a desktop-native binding.
+The executable C ABI and C++17 static-library foundation live in packages/engine-contract. The current implementation supports engine lifecycle, thread-safe object registration/removal, stable engine-local IDs, and cube topology summaries. The v1 JSON Schema defines the project envelope and initial scene/entity structure.
 
 ## Platform responsibilities
 
@@ -61,19 +36,17 @@ The existing TypeScript mesh engine is the current reference implementation. The
 
 ## Engine and rendering boundary
 
-The shared engine owns scene data, mesh topology, modeling operations, undo transactions, project serialization, and deterministic validation. It must not own UI widgets, platform navigation, OS dialogs, or a platform graphics context.
-
-Each application owns renderer integration and input translation. Renderers consume engine scene snapshots/commands; they do not fork geometry truth. Renderer implementations may differ where platform APIs require it but must satisfy shared visual and interaction conformance tests.
+The shared engine owns scene data, mesh topology, modeling operations, undo transactions, project serialization, and deterministic validation. It must not own UI widgets, platform navigation, OS dialogs, or a platform graphics context. Each app owns renderer integration and input translation.
 
 ## Migration sequence and status
 
-1. **Separate application targets — scaffolded.** Android Gradle/Compose target, iOS Xcode/SwiftUI target, Electron desktop shell, and independent CI jobs have been added. The Expo project remains isolated as a legacy bridge and is no longer the Android/iOS CI target.
-2. **Define shared contracts — initial draft.** C ABI header and project-format v1 schema exist; contracts require design review and executable compatibility fixtures.
-3. **Extract authoritative engine — not started.** Port tested TypeScript behavior into the native core incrementally; run the same conformance fixtures against every binding.
-4. **Build native Android studio — shell only.** Replace the starter Compose screen with the native viewport, tools, scene and project workflows.
-5. **Build native iOS studio — shell only.** Replace the starter SwiftUI screen with the native viewport, tools, scene and project workflows.
-6. **Harden desktop — shell only.** Add packaging, filesystem integration, multi-window behavior, and platform-specific workflows.
-7. **Release independently — not started.** Verify each platform's builds, tests, performance, accessibility, security, file compatibility, signing, and distribution requirements separately.
+1. **Separate application targets — scaffolded.** Android Gradle/Compose, iOS Xcode/SwiftUI, Electron desktop shell, and independent CI jobs exist.
+2. **Define shared contracts — foundation implemented, specification incomplete.** Version constants, C-compatible header, C++17 library, object lifecycle/topology queries, native tests, and draft project-format schema exist. Full serialization, persistent IDs, undo transactions, asset references, and compatibility migrations remain outstanding.
+3. **Extract authoritative engine — foundation only.** The C ABI is executable, but TypeScript remains the behavior reference. Production mesh topology, deterministic modeling operations, serialization, and parity fixtures are not yet implemented.
+4. **Build native Android studio — shell/prototype.**
+5. **Build native iOS studio — shell/prototype.**
+6. **Harden desktop — shell.**
+7. **Release independently — not started.**
 
 ## Non-negotiable rules
 

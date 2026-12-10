@@ -1,31 +1,46 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://triomesh.app/schemas/project-v1.json",
-  "title": "TRIOMESH Project",
-  "type": "object",
-  "required": ["format", "version", "scene"],
-  "properties": {
-    "format": { "const": "triomesh-project" },
-    "version": { "const": 1 },
-    "metadata": {
-      "type": "object",
-      "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "modifiedAt": { "type": "string", "format": "date-time" }
-      },
-      "additionalProperties": true
-    },
-    "scene": {
-      "type": "object",
-      "required": ["objects"],
-      "properties": {
-        "objects": { "type": "array", "items": { "type": "object" } },
-        "collections": { "type": "array", "items": { "type": "object" } },
-        "assets": { "type": "array", "items": { "type": "object" } }
-      },
-      "additionalProperties": true
-    }
-  },
-  "additionalProperties": false
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"https://triomesh.app/schemas/project-v1.json",
+ "title":"TRIOMESH Project",
+ "description":"Versioned, platform-neutral TRIOMESH scene document.",
+ "type":"object",
+ "required":["format","version","scene"],
+ "properties":{
+  "format":{"const":"triomesh-project"},
+  "version":{"const":1},
+  "metadata":{"type":"object","properties":{
+   "name":{"type":"string","minLength":1,"maxLength":255},
+   "createdAt":{"type":"string","format":"date-time"},
+   "modifiedAt":{"type":"string","format":"date-time"},
+   "applicationVersion":{"type":"string"}
+  },"additionalProperties":true},
+  "scene":{"type":"object","required":["objects"],"properties":{
+   "objects":{"type":"array","items":{"type":"object","required":["id"],"properties":{
+    "id":{"type":"string","minLength":1,"maxLength":128},
+    "name":{"type":"string","minLength":1,"maxLength":255},
+    "type":{"enum":["mesh","camera","light","empty"]},
+    "parentId":{"type":["string","null"],"minLength":1},
+    "transform":{"type":"object","properties":{
+     "position":{"$ref":"#/$defs/vector3"},"rotation":{"$ref":"#/$defs/vector3"},"scale":{"$ref":"#/$defs/vector3"}
+    },"additionalProperties":true},
+    "mesh":{"$ref":"#/$defs/mesh"},
+    "materialIds":{"type":"array","items":{"type":"string","minLength":1}}
+   },"additionalProperties":true}},
+   "collections":{"type":"array","items":{"type":"object","required":["id"],"properties":{
+    "id":{"type":"string","minLength":1},"name":{"type":"string","minLength":1},"objectIds":{"type":"array","items":{"type":"string"}}
+   },"additionalProperties":true}},
+   "materials":{"type":"array","items":{"type":"object"}},
+   "textures":{"type":"array","items":{"type":"object"}},
+   "animations":{"type":"array","items":{"type":"object"}},
+   "assets":{"type":"array","items":{"type":"object"}}
+  },"additionalProperties":true}
+ },
+ "$defs":{
+  "vector3":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"}],"minItems":3,"maxItems":3},
+  "mesh":{"type":"object","properties":{
+   "vertices":{"type":"array","items":{"$ref":"#/$defs/vector3"}},
+   "faces":{"type":"array","items":{"type":"array","items":{"type":"integer","minimum":0},"minItems":3}}
+  },"additionalProperties":true}
+ },
+ "additionalProperties":false
 }
