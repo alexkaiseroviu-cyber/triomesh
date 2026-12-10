@@ -29,15 +29,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Validate C ABI header
-        run: |
-          cat > /tmp/triomesh-contract-check.c <<'EOF'
-          #include "packages/engine-contract/include/triomesh/engine.h"
-          int main(void) {
-            triomesh_engine_info info = { TRIOMESH_ENGINE_ABI_VERSION, TRIOMESH_PROJECT_FORMAT_VERSION };
-            return info.abi_version == 1u && info.project_format_version == 1u ? 0 : 1;
-          }
-          EOF
-          cc -std=c11 -Wall -Wextra -Werror -I. -fsyntax-only /tmp/triomesh-contract-check.c
+      - name: Configure native engine contract
+        run: cmake -S packages/engine-contract -B build/engine-contract -DTRIOMESH_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build native engine contract
+        run: cmake --build build/engine-contract --parallel 2
+      - name: Run native engine contract tests
+        run: ctest --test-dir build/engine-contract --output-on-failure
       - name: Validate project schema JSON
         run: python -m json.tool packages/engine-contract/project-format.schema.json > /dev/null
