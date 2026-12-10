@@ -31,10 +31,13 @@ vertex VertexOut triomesh_vertex_main(const device EngineVertexIn *vertices [[bu
     out.position = uniforms.viewProjectionMatrix * worldPosition;
     out.worldPosition = worldPosition.xyz;
 
-    const float3x3 model = float3x3(uniforms.modelMatrix[0].xyz,
-                                    uniforms.modelMatrix[1].xyz,
-                                    uniforms.modelMatrix[2].xyz);
-    out.worldNormal = transpose(inverse(model)) * float3(in.normal);
+    // Model matrices are composed as translate * rotate * scale, so the normal
+    // transform is the linear part rescaled by 1/s^2 (avoids an inverse).
+    const float3x3 linear = float3x3(uniforms.modelMatrix[0].xyz,
+                                     uniforms.modelMatrix[1].xyz,
+                                     uniforms.modelMatrix[2].xyz);
+    const float3 axisScale = float3(length(linear[0]), length(linear[1]), length(linear[2]));
+    out.worldNormal = linear * (float3(in.normal) / (axisScale * axisScale));
     return out;
 }
 
