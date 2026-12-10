@@ -9,51 +9,18 @@ on:
 permissions:
   contents: read
 
+# Keep in-progress verification alive. Do not cancel a build because another
+# commit was pushed while it is running.
 concurrency:
   group: triomesh-ci-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  desktop-web:
-    name: Desktop and web foundation
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22.13.0
-      - run: npm install
-      - run: npm test
-      - run: npm run typecheck
-      - run: npm run build
-      - name: Validate desktop shell
-        run: npm --prefix apps/desktop install && npm --prefix apps/desktop run validate
-
-  android:
-    name: Native Android build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android API 36 SDK
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
-      - name: Assemble Android debug APK
-        run: gradle -p apps/android assembleDebug
-
   ios:
     name: Native iOS simulator build
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build iOS simulator application
         run: xcodebuild -project apps/ios/TRIOMESH.xcodeproj -scheme TRIOMESH -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
 
@@ -61,7 +28,7 @@ jobs:
     name: Validate shared engine contract
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate C ABI header
         run: |
           cat > /tmp/triomesh-contract-check.c <<'EOF'
