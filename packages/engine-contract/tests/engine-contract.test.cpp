@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "triomesh/engine.h"
 #include <cassert>
 #include <cstdint>
