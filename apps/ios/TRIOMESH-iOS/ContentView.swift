@@ -77,7 +77,7 @@ final class WorkspaceScene: ObservableObject {
         addPrimitive(.box)
     }
 
-    func addPrimitive(_ kind: PrimitiveKind) {
+    fileprivate func addPrimitive(_ kind: PrimitiveKind) {
         let id = UUID()
         let geometry: SCNGeometry
         switch kind {
