@@ -194,7 +194,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
                 modelMatrix: matrix_identity_float4x4,
                 viewProjectionMatrix: viewProjection,
                 cameraPosition: cameraPosition,
-                baseColor: SIMD4<Float>(0.13, 0.14, 0.16, 1),
+                baseColor: SIMD4<Float>(62.0 / 255.0, 64.0 / 255.0, 68.0 / 255.0, 1),
                 selection: SIMD4<Float>(repeating: 0)
             )
             encoder.setVertexBuffer(grid.vertexBuffer, offset: 0, index: 0)
@@ -266,7 +266,10 @@ struct MetalViewportView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MTKView {
         let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
-        view.backgroundColor = UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1)
+        view.backgroundColor = .black
+        view.clearColor = MTLClearColorMake(0, 0, 0, 1)
+        view.depthStencilPixelFormat = .depth32Float
+        view.clearDepth = 1.0
         view.isPaused = true
         view.enableSetNeedsDisplay = true
         view.autoResizeDrawable = true
