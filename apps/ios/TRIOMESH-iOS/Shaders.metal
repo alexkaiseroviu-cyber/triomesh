@@ -13,7 +13,7 @@ struct ViewportUniforms {
     float4x4 viewProjectionMatrix;
     float4 cameraPosition;
     float4 baseColor;
-    float4 selection;   // x: 1.0 highlights the selected object
+    float4 selection;   // w: 1.0 renders an unlit selection edge
 };
 
 struct VertexOut {
@@ -57,7 +57,10 @@ fragment float4 triomesh_fragment_main(VertexOut in [[stage_in]],
     const float fill = max(dot(normal, normalize(float3(-0.55, 0.3, -0.65))), 0.0) * 0.18;
     const float ambient = 0.30;
 
-    float3 color = uniforms.baseColor.rgb * (ambient + diffuse + fill) + float3(specular);
-    color = mix(color, float3(0.86, 0.76, 0.47), uniforms.selection.x * 0.30);
+    if (uniforms.selection.w > 0.5) {
+        return float4(uniforms.baseColor.rgb, 1.0);
+    }
+
+    const float3 color = uniforms.baseColor.rgb * (ambient + diffuse + fill) + float3(specular);
     return float4(color, 1.0);
 }
