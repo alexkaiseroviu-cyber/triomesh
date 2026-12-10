@@ -27,8 +27,10 @@ final class RenderMesh {
     let vertexBuffer: MTLBuffer
     let indexBuffer: MTLBuffer
     let indexCount: Int
+    let edgeIndexBuffer: MTLBuffer?
+    let edgeIndexCount: Int
 
-    init?(device: MTLDevice, mesh: EngineMeshData) {
+    init?(device: MTLDevice, mesh: EngineMeshData, buildEdges: Bool = false) {
         let vertexByteCount = mesh.vertices.count * MemoryLayout<triomesh_vertex>.stride
         let indexByteCount = mesh.indices.count * MemoryLayout<UInt32>.stride
         guard vertexByteCount > 0,
@@ -37,9 +39,50 @@ final class RenderMesh {
               let indexBuffer = device.makeBuffer(bytes: mesh.indices, length: indexByteCount) else {
             return nil
         }
+
         self.vertexBuffer = vertexBuffer
         self.indexBuffer = indexBuffer
         self.indexCount = mesh.indices.count
+
+        if buildEdges, mesh.indices.count >= 3 {
+            var uniqueEdges = Set<UInt64>()
+            var edgeIndices: [UInt32] = []
+            edgeIndices.reserveCapacity(mesh.indices.count * 2)
+
+            func appendEdge(_ first: UInt32, _ second: UInt32) {
+                guard first < UInt32(mesh.vertices.count),
+                      second < UInt32(mesh.vertices.count),
+                      first != second else { return }
+                let low = min(first, second)
+                let high = max(first, second)
+                let key = (UInt64(low) << 32) | UInt64(high)
+                if uniqueEdges.insert(key).inserted {
+                    edgeIndices.append(low)
+                    edgeIndices.append(high)
+                }
+            }
+
+            for triangle in stride(from: 0, to: mesh.indices.count - 2, by: 3) {
+                let a = mesh.indices[triangle]
+                let b = mesh.indices[triangle + 1]
+                let c = mesh.indices[triangle + 2]
+                appendEdge(a, b)
+                appendEdge(b, c)
+                appendEdge(c, a)
+            }
+
+            if !edgeIndices.isEmpty {
+                let edgeByteCount = edgeIndices.count * MemoryLayout<UInt32>.stride
+                self.edgeIndexBuffer = device.makeBuffer(bytes: edgeIndices, length: edgeByteCount)
+                self.edgeIndexCount = self.edgeIndexBuffer == nil ? 0 : edgeIndices.count
+            } else {
+                self.edgeIndexBuffer = nil
+                self.edgeIndexCount = 0
+            }
+        } else {
+            self.edgeIndexBuffer = nil
+            self.edgeIndexCount = 0
+        }
     }
 }
 
@@ -59,6 +102,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
     private let commandQueue: MTLCommandQueue
     private let pipelineState: MTLRenderPipelineState
     private let depthState: MTLDepthStencilState
+    private let outlineDepthState: MTLDepthStencilState
     private let lock = NSLock()
     private var drawItems: [DrawItem] = []
     private var meshCache: [PrimitiveKind: RenderMesh] = [:]
@@ -97,6 +141,14 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             return nil
         }
         self.depthState = depthState
+
+        let outlineDepthDescriptor = MTLDepthStencilDescriptor()
+        outlineDepthDescriptor.depthCompareFunction = .lessEqual
+        outlineDepthDescriptor.isDepthWriteEnabled = false
+        guard let outlineDepthState = device.makeDepthStencilState(descriptor: outlineDepthDescriptor) else {
+            return nil
+        }
+        self.outlineDepthState = outlineDepthState
 
         super.init()
         gridMesh = Self.makeGridMesh(device: device)
@@ -137,7 +189,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             let mesh: RenderMesh
             if let cached = meshCache[object.kind] {
                 mesh = cached
-            } else if let built = RenderMesh(device: device, mesh: object.mesh) {
+            } else if let built = RenderMesh(device: device, mesh: object.mesh, buildEdges: true) {
                 meshCache[object.kind] = built
                 mesh = built
             } else {
@@ -227,6 +279,30 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
                 indexBuffer: item.mesh.indexBuffer,
                 indexBufferOffset: 0
             )
+
+            if item.isSelected,
+               let edgeIndexBuffer = item.mesh.edgeIndexBuffer,
+               item.mesh.edgeIndexCount > 0 {
+                var outlineUniforms = ViewportUniforms(
+                    modelMatrix: item.modelMatrix,
+                    viewProjectionMatrix: viewProjection,
+                    cameraPosition: cameraPosition,
+                    baseColor: SIMD4<Float>(231.0 / 255.0, 57.0 / 255.0, 94.0 / 255.0, 1),
+                    selection: SIMD4<Float>(0, 0, 0, 1)
+                )
+                encoder.setDepthStencilState(outlineDepthState)
+                encoder.setVertexBuffer(item.mesh.vertexBuffer, offset: 0, index: 0)
+                encoder.setVertexBytes(&outlineUniforms, length: MemoryLayout<ViewportUniforms>.stride, index: 2)
+                encoder.setFragmentBytes(&outlineUniforms, length: MemoryLayout<ViewportUniforms>.stride, index: 2)
+                encoder.drawIndexedPrimitives(
+                    type: .line,
+                    indexCount: item.mesh.edgeIndexCount,
+                    indexType: .uint32,
+                    indexBuffer: edgeIndexBuffer,
+                    indexBufferOffset: 0
+                )
+                encoder.setDepthStencilState(depthState)
+            }
         }
     }
 }
