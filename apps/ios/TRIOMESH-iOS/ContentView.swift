@@ -652,7 +652,7 @@ struct ContentView: View {
                 Text("TRIOMESH")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .tracking(0.7)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.black)
                 Text("IOS · 3D MODELING STUDIO")
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .tracking(1.15)
@@ -838,6 +838,7 @@ struct ContentView: View {
                 .font(.system(size: 12))
                 .textFieldStyle(.roundedBorder)
                 .tint(StudioPalette.accent)
+                .background(StudioPalette.input, in: RoundedRectangle(cornerRadius: 7))
 
                 HStack {
                     Text("TYPE")
@@ -847,13 +848,13 @@ struct ContentView: View {
                 }
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
 
-                Divider().overlay(StudioPalette.textSecondary.opacity(0.25))
+                Divider().overlay(StudioPalette.divider)
 
                 ForEach(TransformChannel.allCases) { channel in
                     transformControls(for: item, channel: channel)
                 }
 
-                Divider().overlay(StudioPalette.textSecondary.opacity(0.25))
+                Divider().overlay(StudioPalette.divider)
 
                 HStack(spacing: 8) {
                     Button(action: workspace.duplicateSelected) {
