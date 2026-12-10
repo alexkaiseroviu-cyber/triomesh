@@ -73,8 +73,9 @@ final class RenderMesh {
 
             if !edgeIndices.isEmpty {
                 let edgeByteCount = edgeIndices.count * MemoryLayout<UInt32>.stride
-                self.edgeIndexBuffer = device.makeBuffer(bytes: edgeIndices, length: edgeByteCount)
-                self.edgeIndexCount = self.edgeIndexBuffer == nil ? 0 : edgeIndices.count
+                let edgeBuffer = device.makeBuffer(bytes: edgeIndices, length: edgeByteCount)
+                self.edgeIndexBuffer = edgeBuffer
+                self.edgeIndexCount = edgeBuffer == nil ? 0 : edgeIndices.count
             } else {
                 self.edgeIndexBuffer = nil
                 self.edgeIndexCount = 0
