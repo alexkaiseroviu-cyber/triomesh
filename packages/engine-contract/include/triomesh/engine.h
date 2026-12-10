@@ -92,6 +92,11 @@ triomesh_status triomesh_engine_get_mesh_buffers(
     uint64_t object_id,
     triomesh_mesh_buffers *out_buffers
 );
+triomesh_status triomesh_engine_get_primitive_buffers(
+    triomesh_engine_handle *engine,
+    triomesh_primitive_type primitive,
+    triomesh_mesh_buffers *out_buffers
+);
 void triomesh_engine_release_mesh_buffers(triomesh_mesh_buffers *buffers);
 
 #ifdef __cplusplus

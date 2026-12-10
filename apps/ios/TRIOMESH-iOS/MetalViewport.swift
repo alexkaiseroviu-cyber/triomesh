@@ -1,0 +1,303 @@
+import MetalKit
+import SwiftUI
+import simd
+
+/// Render-side description of one scene object.
+/// `mesh` holds engine-generated geometry copied out of a validated C ABI snapshot.
+struct RenderObjectState: Identifiable {
+    let id: UUID
+    var modelMatrix: simd_float4x4
+    var kind: PrimitiveKind
+    var color: SIMD4<Float>
+    var mesh: EngineMeshData
+}
+
+/// Layout mirror of `ViewportUniforms` in Shaders.metal.
+struct ViewportUniforms {
+    var modelMatrix: simd_float4x4
+    var viewProjectionMatrix: simd_float4x4
+    var cameraPosition: SIMD4<Float>
+    var baseColor: SIMD4<Float>
+    var selection: SIMD4<Float>
+}
+
+/// Immutable GPU mesh built from engine snapshot data. Shared between objects
+/// of the same primitive kind.
+final class RenderMesh {
+    let vertexBuffer: MTLBuffer
+    let indexBuffer: MTLBuffer
+    let indexCount: Int
+
+    init?(device: MTLDevice, mesh: EngineMeshData) {
+        let vertexByteCount = mesh.vertices.count * MemoryLayout<triomesh_vertex>.stride
+        let indexByteCount = mesh.indices.count * MemoryLayout<UInt32>.stride
+        guard vertexByteCount > 0,
+              indexByteCount > 0,
+              let vertexBuffer = device.makeBuffer(bytes: mesh.vertices, length: vertexByteCount),
+              let indexBuffer = device.makeBuffer(bytes: mesh.indices, length: indexByteCount) else {
+            return nil
+        }
+        self.vertexBuffer = vertexBuffer
+        self.indexBuffer = indexBuffer
+        self.indexCount = mesh.indices.count
+    }
+}
+
+private struct DrawItem {
+    var modelMatrix: simd_float4x4
+    var baseColor: SIMD4<Float>
+    var isSelected: Bool
+    var mesh: RenderMesh
+}
+
+/// MetalKit renderer. Owns the GPU pipeline; consumes engine-generated mesh
+/// snapshots. Draw work runs on the MTKView render callback; scene updates are
+/// swapped in atomically under a lock.
+final class ViewportRenderer: NSObject, MTKViewDelegate {
+    let camera: StudioCamera
+    private let device: MTLDevice
+    private let commandQueue: MTLCommandQueue
+    private let pipelineState: MTLRenderPipelineState
+    private let depthState: MTLDepthStencilState
+    private let lock = NSLock()
+    private var drawItems: [DrawItem] = []
+    private var meshCache: [PrimitiveKind: RenderMesh] = [:]
+    private var gridMesh: RenderMesh?
+
+    private let fieldOfViewRadians = Float(42.0 * Double.pi / 180.0)
+    private let nearZ: Float = 0.05
+    private let farZ: Float = 500
+
+    init?(device: MTLDevice, colorPixelFormat: MTLPixelFormat, camera: StudioCamera) {
+        guard let commandQueue = device.makeCommandQueue(),
+              let library = device.makeDefaultLibrary(),
+              let vertexFunction = library.makeFunction(name: "triomesh_vertex_main"),
+              let fragmentFunction = library.makeFunction(name: "triomesh_fragment_main") else {
+            return nil
+        }
+        self.device = device
+        self.commandQueue = commandQueue
+        self.camera = camera
+
+        let pipelineDescriptor = MTLRenderPipelineDescriptor()
+        pipelineDescriptor.vertexFunction = vertexFunction
+        pipelineDescriptor.fragmentFunction = fragmentFunction
+        pipelineDescriptor.colorAttachments[0]?.pixelFormat = colorPixelFormat
+        pipelineDescriptor.colorAttachments[0]?.isBlendingEnabled = false
+        pipelineDescriptor.depthAttachmentPixelFormat = .depth32Float
+        guard let pipelineState = try? device.makeRenderPipelineState(descriptor: pipelineDescriptor) else {
+            return nil
+        }
+        self.pipelineState = pipelineState
+
+        let depthDescriptor = MTLDepthStencilDescriptor()
+        depthDescriptor.depthCompareFunction = .less
+        depthDescriptor.isDepthWriteEnabled = true
+        guard let depthState = device.makeDepthStencilState(descriptor: depthDescriptor) else {
+            return nil
+        }
+        self.depthState = depthState
+
+        super.init()
+        gridMesh = Self.makeGridMesh(device: device)
+    }
+
+    private static func makeGridMesh(device: MTLDevice) -> RenderMesh? {
+        var vertices: [triomesh_vertex] = []
+        var indices: [UInt32] = []
+        let extent: Float = 10
+        let step: Float = 1
+
+        func appendLine(_ start: SIMD3<Float>, _ end: SIMD3<Float>) {
+            let base = UInt32(vertices.count)
+            vertices.append(contentsOf: [
+                triomesh_vertex(x: start.x, y: start.y, z: start.z, nx: 0, ny: 1, nz: 0),
+                triomesh_vertex(x: end.x, y: end.y, z: end.z, nx: 0, ny: 1, nz: 0)
+            ])
+            indices.append(contentsOf: [base, base + 1])
+        }
+
+        var value: Float = -extent
+        while value <= extent {
+            appendLine(SIMD3(value, 0, -extent), SIMD3(value, 0, extent))
+            appendLine(SIMD3(-extent, 0, value), SIMD3(extent, 0, value))
+            value += step
+        }
+        return RenderMesh(device: device, mesh: EngineMeshData(vertices: vertices, indices: indices))
+    }
+
+    /// Replaces the drawable scene. Called from the main thread; buffers already
+    /// built for a primitive kind are reused.
+    func updateScene(_ objects: [RenderObjectState], selectedID: UUID?) {
+        var items: [DrawItem] = []
+        items.reserveCapacity(objects.count)
+
+        lock.lock()
+        for object in objects {
+            let mesh: RenderMesh
+            if let cached = meshCache[object.kind] {
+                mesh = cached
+            } else if let built = RenderMesh(device: device, mesh: object.mesh) {
+                meshCache[object.kind] = built
+                mesh = built
+            } else {
+                continue
+            }
+            items.append(DrawItem(
+                modelMatrix: object.modelMatrix,
+                baseColor: object.color,
+                isSelected: object.id == selectedID,
+                mesh: mesh
+            ))
+        }
+        drawItems = items
+        lock.unlock()
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) {
+        guard let drawable = view.currentDrawable,
+              let renderPassDescriptor = view.currentRenderPassDescriptor,
+              let commandBuffer = commandQueue.makeCommandBuffer(),
+              let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else {
+            return
+        }
+        defer {
+            encoder.endEncoding()
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+        }
+
+        lock.lock()
+        let items = drawItems
+        let grid = gridMesh
+        lock.unlock()
+
+        let drawableSize = view.drawableSize
+        let aspect = drawableSize.height > 0 ? Float(drawableSize.width / drawableSize.height) : 1
+        let cameraState = camera.state()
+        let projection = StudioMath.perspectiveProjection(
+            fovYRadians: fieldOfViewRadians,
+            aspect: aspect,
+            nearZ: nearZ,
+            farZ: farZ
+        )
+        let viewProjection = projection * cameraState.viewMatrix
+        let cameraPosition = SIMD4<Float>(cameraState.eye.x, cameraState.eye.y, cameraState.eye.z, 1)
+
+        encoder.setRenderPipelineState(pipelineState)
+        encoder.setDepthStencilState(depthState)
+
+        if let grid {
+            var uniforms = ViewportUniforms(
+                modelMatrix: matrix_identity_float4x4,
+                viewProjectionMatrix: viewProjection,
+                cameraPosition: cameraPosition,
+                baseColor: SIMD4<Float>(0.13, 0.14, 0.16, 1),
+                selection: SIMD4<Float>(repeating: 0)
+            )
+            encoder.setVertexBuffer(grid.vertexBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<ViewportUniforms>.stride, index: 2)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<ViewportUniforms>.stride, index: 2)
+            encoder.drawIndexedPrimitives(
+                type: .line,
+                indexCount: grid.indexCount,
+                indexType: .uint32,
+                indexBuffer: grid.indexBuffer,
+                indexBufferOffset: 0
+            )
+        }
+
+        for item in items {
+            var uniforms = ViewportUniforms(
+                modelMatrix: item.modelMatrix,
+                viewProjectionMatrix: viewProjection,
+                cameraPosition: cameraPosition,
+                baseColor: item.baseColor,
+                selection: SIMD4<Float>(item.isSelected ? 1 : 0, 0, 0, 0)
+            )
+            encoder.setVertexBuffer(item.mesh.vertexBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<ViewportUniforms>.stride, index: 2)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<ViewportUniforms>.stride, index: 2)
+            encoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: item.mesh.indexCount,
+                indexType: .uint32,
+                indexBuffer: item.mesh.indexBuffer,
+                indexBufferOffset: 0
+            )
+        }
+    }
+}
+
+final class ViewportCoordinator: NSObject {
+    var renderer: ViewportRenderer?
+
+    @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+        guard let renderer, let view = gesture.view else { return }
+        let translation = gesture.translation(in: view)
+        renderer.camera.orbit(dxPixels: Float(translation.x), dyPixels: Float(translation.y))
+        gesture.setTranslation(.zero, in: view)
+        view.setNeedsDisplay()
+    }
+
+    @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        guard let renderer, let view = gesture.view else { return }
+        renderer.camera.zoom(byScale: Float(gesture.scale))
+        gesture.scale = 1
+        view.setNeedsDisplay()
+    }
+
+    @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+        guard let renderer, let view = gesture.view else { return }
+        renderer.camera.reset()
+        view.setNeedsDisplay()
+    }
+}
+
+/// SwiftUI bridge hosting the MetalKit viewport.
+struct MetalViewportView: UIViewRepresentable {
+    @ObservedObject var workspace: WorkspaceScene
+
+    func makeCoordinator() -> ViewportCoordinator {
+        ViewportCoordinator()
+    }
+
+    func makeUIView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
+        view.backgroundColor = UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1)
+        view.isPaused = true
+        view.enableSetNeedsDisplay = true
+        view.autoResizeDrawable = true
+
+        guard let device = view.device,
+              let renderer = ViewportRenderer(
+                  device: device,
+                  colorPixelFormat: view.colorPixelFormat,
+                  camera: workspace.camera
+              ) else {
+            return view
+        }
+        context.coordinator.renderer = renderer
+        view.delegate = renderer
+
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(ViewportCoordinator.handlePan(_:)))
+        view.addGestureRecognizer(pan)
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(ViewportCoordinator.handlePinch(_:)))
+        view.addGestureRecognizer(pinch)
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(ViewportCoordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        view.addGestureRecognizer(doubleTap)
+
+        renderer.updateScene(workspace.renderObjects, selectedID: workspace.selectedID)
+        view.setNeedsDisplay()
+        return view
+    }
+
+    func updateUIView(_ view: MTKView, context: Context) {
+        guard let renderer = context.coordinator.renderer else { return }
+        renderer.updateScene(workspace.renderObjects, selectedID: workspace.selectedID)
+        view.setNeedsDisplay()
+    }
+}

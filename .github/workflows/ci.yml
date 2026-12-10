@@ -17,12 +17,14 @@ concurrency:
 
 jobs:
   ios:
-    name: Native iOS simulator build
+    name: Native iOS simulator build and tests
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
       - name: Build iOS simulator application
         run: xcodebuild -project apps/ios/TRIOMESH.xcodeproj -scheme TRIOMESH -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+      - name: Run iOS unit tests
+        run: xcodebuild -project apps/ios/TRIOMESH.xcodeproj -scheme TRIOMESH -sdk iphonesimulator -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' CODE_SIGNING_ALLOWED=NO test
 
   engine-contract:
     name: Validate shared engine contract

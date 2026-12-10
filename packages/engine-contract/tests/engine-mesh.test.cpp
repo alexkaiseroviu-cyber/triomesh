@@ -82,6 +82,20 @@ int main() {
     triomesh_engine_release_mesh_buffers(nullptr);
     triomesh_engine_release_mesh_buffers(&invalid);
 
+    // Static primitive buffers match object snapshots and validate arguments.
+    triomesh_mesh_buffers primitive_cube{};
+    assert(triomesh_engine_get_primitive_buffers(engine, TRIOMESH_PRIMITIVE_CUBE, &primitive_cube) == TRIOMESH_STATUS_OK);
+    assert_valid_snapshot(primitive_cube);
+    assert(primitive_cube.vertex_count == cube.vertex_count);
+    assert(primitive_cube.index_count == cube.index_count);
+    assert(primitive_cube.vertices != cube.vertices);
+    triomesh_mesh_buffers rejected{};
+    assert(triomesh_engine_get_primitive_buffers(nullptr, TRIOMESH_PRIMITIVE_CUBE, &rejected) == TRIOMESH_STATUS_INVALID_ARGUMENT);
+    assert(triomesh_engine_get_primitive_buffers(engine, TRIOMESH_PRIMITIVE_CUBE, nullptr) == TRIOMESH_STATUS_INVALID_ARGUMENT);
+    assert(triomesh_engine_get_primitive_buffers(engine, static_cast<triomesh_primitive_type>(999), &rejected) == TRIOMESH_STATUS_INVALID_ARGUMENT);
+    assert(rejected.vertices == nullptr && rejected.indices == nullptr);
+    triomesh_engine_release_mesh_buffers(&primitive_cube);
+
     // Double release and release of a zeroed struct are safe.
     triomesh_engine_release_mesh_buffers(&invalid);
 

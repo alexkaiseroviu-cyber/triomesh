@@ -382,6 +382,69 @@ triomesh_status triomesh_engine_get_mesh_buffers(triomesh_engine_handle *engine,
     }
 }
 
+namespace {
+
+triomesh_status copy_primitive_buffers(triomesh_primitive_type primitive,
+                                       triomesh_mesh_buffers *out_buffers) {
+    try {
+        std::vector<triomesh_vertex> vertices;
+        std::vector<uint32_t> indices;
+        switch (primitive) {
+            case TRIOMESH_PRIMITIVE_CUBE:
+                make_cube(vertices, indices);
+                break;
+            case TRIOMESH_PRIMITIVE_SPHERE:
+                make_sphere(vertices, indices);
+                break;
+            case TRIOMESH_PRIMITIVE_CONE:
+                make_cone(vertices, indices);
+                break;
+            default:
+                return TRIOMESH_STATUS_INVALID_ARGUMENT;
+        }
+        if (!validate_buffers(vertices, indices)) {
+            return TRIOMESH_STATUS_INTERNAL_ERROR;
+        }
+
+        const size_t vertex_bytes = vertices.size() * sizeof(triomesh_vertex);
+        const size_t index_bytes = indices.size() * sizeof(uint32_t);
+        triomesh_vertex *vertex_data = static_cast<triomesh_vertex *>(std::malloc(vertex_bytes));
+        if (!vertex_data) {
+            return TRIOMESH_STATUS_INTERNAL_ERROR;
+        }
+        uint32_t *index_data = static_cast<uint32_t *>(std::malloc(index_bytes));
+        if (!index_data) {
+            std::free(vertex_data);
+            return TRIOMESH_STATUS_INTERNAL_ERROR;
+        }
+        std::copy(vertices.begin(), vertices.end(), vertex_data);
+        std::copy(indices.begin(), indices.end(), index_data);
+
+        out_buffers->vertices = vertex_data;
+        out_buffers->indices = index_data;
+        out_buffers->vertex_count = static_cast<uint32_t>(vertices.size());
+        out_buffers->index_count = static_cast<uint32_t>(indices.size());
+        return TRIOMESH_STATUS_OK;
+    } catch (...) {
+        return TRIOMESH_STATUS_INTERNAL_ERROR;
+    }
+}
+
+}  // namespace
+
+triomesh_status triomesh_engine_get_primitive_buffers(triomesh_engine_handle *engine,
+                                                      triomesh_primitive_type primitive,
+                                                      triomesh_mesh_buffers *out_buffers) {
+    if (!engine || !out_buffers) {
+        return TRIOMESH_STATUS_INVALID_ARGUMENT;
+    }
+    out_buffers->vertices = nullptr;
+    out_buffers->indices = nullptr;
+    out_buffers->vertex_count = 0;
+    out_buffers->index_count = 0;
+    return copy_primitive_buffers(primitive, out_buffers);
+}
+
 void triomesh_engine_release_mesh_buffers(triomesh_mesh_buffers *buffers) {
     if (!buffers) {
         return;
