@@ -240,6 +240,7 @@ final class WorkspaceScene: ObservableObject {
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
     @Published private(set) var lastSavedAt: Date?
+    @Published private(set) var autosaveError: String?
 
     private var nodes: [UUID: SCNNode] = [:]
     private var nextObjectID = 1
@@ -571,6 +572,12 @@ final class WorkspaceScene: ObservableObject {
         }
     }
 
+    func flushAutosave() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        persistAutosave()
+    }
+
     private func persistAutosave() {
         do {
             let directory = autosaveURL.deletingLastPathComponent()
@@ -583,14 +590,16 @@ final class WorkspaceScene: ObservableObject {
             let data = try encoder.encode(currentProject().validated())
             try data.write(to: autosaveURL, options: .atomic)
             lastSavedAt = Date()
+            autosaveError = nil
         } catch {
-            assertionFailure("TRIOMESH autosave failed: \(error.localizedDescription)")
+            autosaveError = error.localizedDescription
         }
     }
 }
 
 struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var workspace = WorkspaceScene()
     @State private var inspectorPresented = false
     @State private var isImporting = false
@@ -618,6 +627,14 @@ struct ContentView: View {
         .padding(14)
         .background(StudioPalette.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                workspace.flushAutosave()
+            }
+        }
+        .onDisappear {
+            workspace.flushAutosave()
+        }
         .sheet(isPresented: $inspectorPresented) {
             inspector
                 .padding(14)
@@ -965,9 +982,11 @@ struct ContentView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(workspace.lastSavedAt == nil ? StudioPalette.secondary : StudioPalette.active)
+                .fill(workspace.autosaveError == nil ? StudioPalette.active : .red)
                 .frame(width: 6, height: 6)
-            Text(workspace.lastSavedAt == nil ? "LOCAL AUTOSAVE READY" : "SAVED LOCALLY")
+            Text(workspace.autosaveError == nil
+                 ? (workspace.lastSavedAt == nil ? "LOCAL AUTOSAVE READY" : "SAVED LOCALLY")
+                 : "AUTOSAVE ERROR")
             Spacer()
             Text("\(workspace.objects.count) OBJECT\(workspace.objects.count == 1 ? "" : "S")")
         }
