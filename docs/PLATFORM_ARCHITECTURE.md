@@ -8,26 +8,9 @@ TRIOMESH is three independent applications:
 - **iOS/iPadOS:** native Swift + SwiftUI application in `apps/ios`.
 - **Desktop:** independent Electron desktop shell and desktop-first workspace in `apps/desktop`, using the root Vite/React/Three.js studio during migration.
 
-These applications have independent UI, navigation, platform lifecycle, OS integrations, build/test pipelines, packaging, signing, and release schedules. No app imports another platform's UI or runtime.
+Each app owns its UI, navigation, platform lifecycle, OS integrations, renderer integration, storage, build/test pipelines, signing, packaging, and release schedule. No app imports another platform's UI or runtime.
 
-## Current repository boundaries
-
-```text
-apps/
-  android/       # Native Kotlin / Compose / Gradle app
-  ios/           # Native SwiftUI / Xcode app + Swift package
-  desktop/       # Electron desktop shell and preload boundary
-  mobile/        # Legacy Expo bridge; migration-only, not a product target
-packages/
-  engine-contract/
-    include/triomesh/engine.h
-    project-format.schema.json
-src/             # Current desktop studio and TypeScript engine reference
-tests/           # Current TypeScript engine regression tests
-docs/            # Architecture and migration documentation
-```
-
-## Shared foundation (not shared applications)
+## Shared foundation
 
 Only stable, platform-neutral contracts and domain assets may be shared:
 
@@ -36,44 +19,24 @@ Only stable, platform-neutral contracts and domain assets may be shared:
 3. Interchange specifications and conformance fixtures.
 4. Platform-neutral algorithms that do not depend on UI, lifecycle, filesystem, or rendering APIs.
 
-The stable C ABI draft is `packages/engine-contract/include/triomesh/engine.h`. The project format v1 schema draft is `packages/engine-contract/project-format.schema.json`. These are contracts only; a production native engine and serializer are not yet implemented.
+The C ABI at `packages/engine-contract/include/triomesh/engine.h` and project schema at `packages/engine-contract/project-format.schema.json` are initial contracts, not a production engine or complete serializer.
 
-The existing TypeScript mesh engine is the current reference implementation. The target is an authoritative native geometry core with separate bindings: JNI/NDK for Android, Swift/C interoperability for iOS, and a desktop-native binding.
+The existing TypeScript mesh engine remains the behavior reference until native parity is proven. The target is an authoritative native geometry core with separate bindings: JNI/NDK for Android, Swift/C interoperability for iOS, and a desktop-native binding.
 
-## Platform responsibilities
+## iOS Apple framework strategy
 
-### Android
-- Kotlin + Jetpack Compose navigation, project browser, hierarchy, inspector, toolbars, dialogs, and accessibility.
-- Android lifecycle, storage access framework, document picker, touch/stylus input, haptics, and permissions.
-- Android renderer/backend and GPU capability handling.
-- Independent Gradle build, unit/instrumentation tests, signing, and Play release.
-
-### iOS
-- Swift + SwiftUI navigation, project browser, hierarchy, inspector, toolbars, dialogs, and accessibility.
-- iOS/iPadOS lifecycle, Files integration, document picker, touch/Apple Pencil input, haptics, and permissions.
-- Metal-first renderer/backend and Apple GPU capability handling.
-- Independent Xcode project, XCTest/UI tests, signing, and App Store release.
-
-### Desktop
-- Desktop-first workspace, windowing, keyboard shortcuts, mouse/tablet input, docking/panels, menus, and multi-window behavior.
-- Native filesystem access, drag-and-drop, window lifecycle, GPU selection, and packaging.
-- Independent desktop build, UI tests, installers, signing/notarization where applicable, and release.
+- **Metal/MetalKit:** production viewport, command scheduling, render passes, GPU buffers, custom shaders, picking, and compute operations. SceneKit is transitional only.
+- **Model I/O:** import/export and conversion of mesh buffers, normals, tangents, materials, and supported asset formats.
+- **USD/USDZ:** project interchange and Apple ecosystem delivery. Keep the TRIOMESH project format authoritative; USD is an interchange representation, not a replacement for edit history or native modeling semantics.
+- **PencilKit/UIKit input:** use PencilKit where a 2D canvas or stroke capture is appropriate; use UIKit Pencil interaction APIs for pressure/tilt and low-latency sculpt tools rather than forcing a 2D canvas abstraction onto the 3D viewport.
+- **ARKit/RealityKit:** optional scanning, real-world placement, physics previews, and AR presentation after core modeling and asset interchange are reliable.
+- **Core Haptics:** optional tactile feedback for snapping, selection, and sculpt brush interactions, gated by device support and user settings.
 
 ## Engine and rendering boundary
 
 The shared engine owns scene data, mesh topology, modeling operations, undo transactions, project serialization, and deterministic validation. It must not own UI widgets, platform navigation, OS dialogs, or a platform graphics context.
 
-Each application owns renderer integration and input translation. Renderers consume engine scene snapshots/commands; they do not fork geometry truth. Renderer implementations may differ where platform APIs require it but must satisfy shared visual and interaction conformance tests.
-
-## Migration sequence and status
-
-1. **Separate application targets — scaffolded.** Android Gradle/Compose target, iOS Xcode/SwiftUI target, Electron desktop shell, and independent CI jobs have been added. The Expo project remains isolated as a legacy bridge and is no longer the Android/iOS CI target.
-2. **Define shared contracts — initial draft.** C ABI header and project-format v1 schema exist; contracts require design review and executable compatibility fixtures.
-3. **Extract authoritative engine — not started.** Port tested TypeScript behavior into the native core incrementally; run the same conformance fixtures against every binding.
-4. **Build native Android studio — shell only.** Replace the starter Compose screen with the native viewport, tools, scene and project workflows.
-5. **Build native iOS studio — shell only.** Replace the starter SwiftUI screen with the native viewport, tools, scene and project workflows.
-6. **Harden desktop — shell only.** Add packaging, filesystem integration, multi-window behavior, and platform-specific workflows.
-7. **Release independently — not started.** Verify each platform's builds, tests, performance, accessibility, security, file compatibility, signing, and distribution requirements separately.
+Each application owns renderer integration and input translation. Renderers consume engine scene snapshots/commands; they do not fork geometry truth. Rendering implementations may differ where platform APIs require it but must satisfy shared visual and interaction conformance tests.
 
 ## Non-negotiable rules
 
@@ -81,7 +44,7 @@ Each application owns renderer integration and input translation. Renderers cons
 - Never treat Expo Go or Expo DOM as the final native product.
 - Never use a mobile UI embedded in a desktop wrapper as the desktop experience.
 - Never duplicate authoritative geometry data per platform.
-- Never claim native implementation, device verification, or release readiness based only on typechecks or bundle exports.
+- Never claim native implementation, device verification, or release readiness based only on typechecks or simulator builds.
 - Every platform must be independently buildable and testable.
 - Shared engine changes must pass cross-platform conformance tests.
 - Preserve the approved TRIOMESH visual identity while adapting interaction patterns to each platform.
