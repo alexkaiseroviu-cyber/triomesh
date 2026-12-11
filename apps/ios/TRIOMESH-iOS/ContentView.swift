@@ -9,7 +9,6 @@ private enum StudioPalette {
     static let panel = Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 26.0 / 255.0)
     static let input = Color(red: 63.0 / 255.0, green: 64.0 / 255.0, blue: 69.0 / 255.0)
     static let viewport = Color.black
-    static let floor = Color(red: 62.0 / 255.0, green: 64.0 / 255.0, blue: 68.0 / 255.0)
     static let accent = Color(red: 139.0 / 255.0, green: 92.0 / 255.0, blue: 246.0 / 255.0)
     static let hover = Color(red: 195.0 / 255.0, green: 159.0 / 255.0, blue: 255.0 / 255.0)
     static let pressed = Color(red: 114.0 / 255.0, green: 89.0 / 255.0, blue: 193.0 / 255.0)
@@ -17,12 +16,6 @@ private enum StudioPalette {
     static let textBody = Color(red: 210.0 / 255.0, green: 211.0 / 255.0, blue: 216.0 / 255.0)
     static let textSecondary = Color(red: 160.0 / 255.0, green: 160.0 / 255.0, blue: 162.0 / 255.0)
     static let disabled = Color(red: 119.0 / 255.0, green: 119.0 / 255.0, blue: 121.0 / 255.0)
-    static let selection = Color(red: 231.0 / 255.0, green: 57.0 / 255.0, blue: 94.0 / 255.0)
-    static let axisX = Color(red: 206.0 / 255.0, green: 116.0 / 255.0, blue: 116.0 / 255.0)
-    static let axisY = Color(red: 116.0 / 255.0, green: 188.0 / 255.0, blue: 102.0 / 255.0)
-    static let axisZ = Color(red: 70.0 / 255.0, green: 120.0 / 255.0, blue: 183.0 / 255.0)
-    static let transform = Color(red: 223.0 / 255.0, green: 192.0 / 255.0, blue: 101.0 / 255.0)
-    static let info = Color(red: 67.0 / 255.0, green: 130.0 / 255.0, blue: 235.0 / 255.0)
     static let success = Color(red: 75.0 / 255.0, green: 155.0 / 255.0, blue: 105.0 / 255.0)
     static let warning = Color(red: 214.0 / 255.0, green: 162.0 / 255.0, blue: 76.0 / 255.0)
     static let error = Color(red: 204.0 / 255.0, green: 75.0 / 255.0, blue: 75.0 / 255.0)
@@ -653,11 +646,11 @@ struct ContentView: View {
                 Text("TRIOMESH")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .tracking(0.7)
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(StudioPalette.textPrimary)
                 Text("IOS · 3D MODELING STUDIO")
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .tracking(1.15)
-                    .foregroundStyle(StudioPalette.accent)
+                    .foregroundStyle(StudioPalette.textBody)
             }
 
             Spacer(minLength: 4)
@@ -667,6 +660,7 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "arrow.uturn.backward")
                     .frame(width: 38, height: 38)
+                    .foregroundStyle(workspace.canUndo ? StudioPalette.textBody : StudioPalette.disabled)
                     .background(StudioPalette.panel, in: RoundedRectangle(cornerRadius: 10))
             }
             .disabled(!workspace.canUndo)
@@ -677,6 +671,7 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "arrow.uturn.forward")
                     .frame(width: 38, height: 38)
+                    .foregroundStyle(workspace.canRedo ? StudioPalette.textBody : StudioPalette.disabled)
                     .background(StudioPalette.panel, in: RoundedRectangle(cornerRadius: 10))
             }
             .disabled(!workspace.canRedo)
@@ -845,7 +840,7 @@ struct ContentView: View {
                     Text("TYPE")
                     Spacer()
                     Text(item.kind.title.uppercased())
-                        .foregroundStyle(StudioPalette.accent)
+                        .foregroundStyle(StudioPalette.textBody)
                 }
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
 
@@ -920,7 +915,7 @@ struct ContentView: View {
                             }
                         }
                     )
-                    .tint(StudioPalette.pressed)
+                    .tint(StudioPalette.accent)
 
                     let value = Double(workspace.transformValue(id: item.id, channel: channel, axis: axis))
                     Text((channel == .rotation ? String(format: "%.0f", value) : String(format: "%.2f", value)) + channel.suffix)
@@ -973,7 +968,7 @@ struct ContentView: View {
         }
         .font(.system(size: 9, weight: .medium, design: .monospaced))
         .tracking(0.7)
-        .foregroundStyle(Color.black)
+        .foregroundStyle(StudioPalette.textBody)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(StudioPalette.chromeBottom, in: RoundedRectangle(cornerRadius: 9))

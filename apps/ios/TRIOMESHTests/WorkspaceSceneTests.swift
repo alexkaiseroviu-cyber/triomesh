@@ -60,6 +60,35 @@ final class WorkspaceSceneTests: XCTestCase {
         XCTAssertEqual(workspace.selectedID, workspace.objects.first?.id)
     }
 
+    func testFirstPrimitiveAddedToEmptyWorkspaceStartsAtWorldOrigin() throws {
+        let workspace = try makeWorkspace()
+        try XCTSkipUnless(workspace.isEngineReady, "Native engine unavailable in this environment.")
+
+        workspace.addPrimitive(.box)
+
+        let first = try XCTUnwrap(workspace.objects.first)
+        XCTAssertEqual(first.position.x, 0, accuracy: 0.0001)
+        XCTAssertEqual(first.position.y, 0, accuracy: 0.0001)
+        XCTAssertEqual(first.position.z, 0, accuracy: 0.0001)
+        XCTAssertEqual(workspace.renderObjects.first?.modelMatrix.columns.3.x ?? .nan, 0, accuracy: 0.0001)
+        XCTAssertEqual(workspace.renderObjects.first?.modelMatrix.columns.3.y ?? .nan, 0, accuracy: 0.0001)
+        XCTAssertEqual(workspace.renderObjects.first?.modelMatrix.columns.3.z ?? .nan, 0, accuracy: 0.0001)
+    }
+
+    func testViewportPaletteMatchesApprovedViewportRoles() {
+        XCTAssertEqual(ViewportPalette.floor.x, 62.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.floor.y, 64.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.floor.z, 68.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.selection.x, 231.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.selection.y, 57.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.selection.z, 94.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.axisX.x, 206.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.axisY.y, 188.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.axisZ.z, 183.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.activeTransform.x, 223.0 / 255.0, accuracy: 0.0001)
+        XCTAssertEqual(ViewportPalette.measurement.z, 235.0 / 255.0, accuracy: 0.0001)
+    }
+
     func testTransformsUpdateRenderState() throws {
         let workspace = try makeWorkspace()
         try XCTSkipUnless(workspace.isEngineReady, "Native engine unavailable in this environment.")

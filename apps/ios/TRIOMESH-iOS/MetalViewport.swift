@@ -2,6 +2,16 @@ import MetalKit
 import SwiftUI
 import simd
 
+enum ViewportPalette {
+    static let floor = SIMD4<Float>(62.0 / 255.0, 64.0 / 255.0, 68.0 / 255.0, 1)
+    static let selection = SIMD4<Float>(231.0 / 255.0, 57.0 / 255.0, 94.0 / 255.0, 1)
+    static let axisX = SIMD4<Float>(206.0 / 255.0, 116.0 / 255.0, 116.0 / 255.0, 1)
+    static let axisY = SIMD4<Float>(116.0 / 255.0, 188.0 / 255.0, 102.0 / 255.0, 1)
+    static let axisZ = SIMD4<Float>(70.0 / 255.0, 120.0 / 255.0, 183.0 / 255.0, 1)
+    static let activeTransform = SIMD4<Float>(223.0 / 255.0, 192.0 / 255.0, 101.0 / 255.0, 1)
+    static let measurement = SIMD4<Float>(67.0 / 255.0, 130.0 / 255.0, 235.0 / 255.0, 1)
+}
+
 /// Render-side description of one scene object.
 /// `mesh` holds engine-generated geometry copied out of a validated C ABI snapshot.
 struct RenderObjectState: Identifiable {
@@ -247,7 +257,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
                 modelMatrix: matrix_identity_float4x4,
                 viewProjectionMatrix: viewProjection,
                 cameraPosition: cameraPosition,
-                baseColor: SIMD4<Float>(62.0 / 255.0, 64.0 / 255.0, 68.0 / 255.0, 1),
+                baseColor: ViewportPalette.floor,
                 selection: SIMD4<Float>(repeating: 0)
             )
             encoder.setVertexBuffer(grid.vertexBuffer, offset: 0, index: 0)
@@ -288,7 +298,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
                     modelMatrix: item.modelMatrix,
                     viewProjectionMatrix: viewProjection,
                     cameraPosition: cameraPosition,
-                    baseColor: SIMD4<Float>(231.0 / 255.0, 57.0 / 255.0, 94.0 / 255.0, 1),
+                    baseColor: ViewportPalette.selection,
                     selection: SIMD4<Float>(0, 0, 0, 1)
                 )
                 encoder.setDepthStencilState(outlineDepthState)
