@@ -79,8 +79,8 @@ enum PrimitiveKind: String, CaseIterable, Codable, Identifiable {
     var symbol: String {
         switch self {
         case .box: "cube"
-        case .sphere: "sphere"
-        case .cone: "cone"
+        case .sphere: "circle"
+        case .cone: "triangle"
         }
     }
 }
@@ -406,8 +406,9 @@ final class WorkspaceScene: ObservableObject {
         }
 
         let id = UUID()
-        let column = Float((objects.count % 3) - 1)
-        let row = Float(objects.count / 3)
+        let placementIndex = max(0, objects.count - 1)
+        let column = objects.isEmpty ? 0 : Float((placementIndex % 3) - 1)
+        let row = objects.isEmpty ? 0 : Float(placementIndex / 3)
         let object = SceneObject(
             id: id,
             name: "\(kind.title) \(nextObjectID)",
