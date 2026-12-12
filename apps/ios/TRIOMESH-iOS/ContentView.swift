@@ -1,15 +1,24 @@
 import SwiftUI
-import SceneKit
 import UIKit
 import UniformTypeIdentifiers
 
 private enum StudioPalette {
-    static let background = Color(red: 8.0 / 255.0, green: 9.0 / 255.0, blue: 11.0 / 255.0)
-    static let panel = Color(red: 23.0 / 255.0, green: 25.0 / 255.0, blue: 29.0 / 255.0)
-    static let raised = Color(red: 32.0 / 255.0, green: 35.0 / 255.0, blue: 40.0 / 255.0)
-    static let accent = Color(red: 214.0 / 255.0, green: 189.0 / 255.0, blue: 138.0 / 255.0)
-    static let active = Color(red: 197.0 / 255.0, green: 164.0 / 255.0, blue: 109.0 / 255.0)
-    static let secondary = Color(red: 174.0 / 255.0, green: 180.0 / 255.0, blue: 188.0 / 255.0)
+    static let chromeTop = Color(red: 161.0 / 255.0, green: 161.0 / 255.0, blue: 169.0 / 255.0)
+    static let chromeBottom = Color(red: 136.0 / 255.0, green: 136.0 / 255.0, blue: 144.0 / 255.0)
+    static let divider = Color(red: 148.0 / 255.0, green: 148.0 / 255.0, blue: 156.0 / 255.0)
+    static let panel = Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 26.0 / 255.0)
+    static let input = Color(red: 63.0 / 255.0, green: 64.0 / 255.0, blue: 69.0 / 255.0)
+    static let viewport = Color.black
+    static let accent = Color(red: 139.0 / 255.0, green: 92.0 / 255.0, blue: 246.0 / 255.0)
+    static let hover = Color(red: 195.0 / 255.0, green: 159.0 / 255.0, blue: 255.0 / 255.0)
+    static let pressed = Color(red: 114.0 / 255.0, green: 89.0 / 255.0, blue: 193.0 / 255.0)
+    static let textPrimary = Color.white
+    static let textBody = Color(red: 210.0 / 255.0, green: 211.0 / 255.0, blue: 216.0 / 255.0)
+    static let textSecondary = Color(red: 160.0 / 255.0, green: 160.0 / 255.0, blue: 162.0 / 255.0)
+    static let disabled = Color(red: 119.0 / 255.0, green: 119.0 / 255.0, blue: 121.0 / 255.0)
+    static let success = Color(red: 75.0 / 255.0, green: 155.0 / 255.0, blue: 105.0 / 255.0)
+    static let warning = Color(red: 214.0 / 255.0, green: 162.0 / 255.0, blue: 76.0 / 255.0)
+    static let error = Color(red: 204.0 / 255.0, green: 75.0 / 255.0, blue: 75.0 / 255.0)
 }
 
 private extension UTType {
@@ -63,8 +72,8 @@ enum PrimitiveKind: String, CaseIterable, Codable, Identifiable {
     var symbol: String {
         switch self {
         case .box: "cube"
-        case .sphere: "sphere"
-        case .cone: "cone"
+        case .sphere: "circle"
+        case .cone: "triangle"
         }
     }
 }
@@ -232,8 +241,7 @@ enum TransformChannel: String, CaseIterable, Identifiable {
 
 @MainActor
 final class WorkspaceScene: ObservableObject {
-    let scene = SCNScene()
-    let cameraNode = SCNNode()
+    let camera = StudioCamera()
 
     @Published private(set) var objects: [SceneObject] = []
     @Published private(set) var selectedID: UUID?
@@ -241,8 +249,13 @@ final class WorkspaceScene: ObservableObject {
     @Published private(set) var canRedo = false
     @Published private(set) var lastSavedAt: Date?
     @Published private(set) var autosaveError: String?
+    @Published private(set) var renderObjects: [RenderObjectState] = []
+    @Published private(set) var cameraRevision = 0
+    @Published private(set) var isEngineReady = false
 
-    private var nodes: [UUID: SCNNode] = [:]
+    private let engine = TriomeshEngine()
+    private var engineObjectIDs: [UUID: UInt64] = [:]
+    private var meshCache: [PrimitiveKind: EngineMeshData] = [:]
     private var nextObjectID = 1
     private var undoStack: [WorkspaceSnapshot] = []
     private var redoStack: [WorkspaceSnapshot] = []
@@ -265,7 +278,7 @@ final class WorkspaceScene: ObservableObject {
     }
 
     init() {
-        configureScene()
+        isEngineReady = engine != nil
         if let project = loadAutosave() {
             apply(project, registerUndo: false)
         } else {
@@ -273,75 +286,58 @@ final class WorkspaceScene: ObservableObject {
         }
     }
 
-    private func configureScene() {
-        scene.background.contents = UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1)
-
-        let camera = SCNCamera()
-        camera.fieldOfView = 42
-        camera.zNear = 0.01
-        camera.zFar = 10_000
-        cameraNode.camera = camera
-        cameraNode.position = SCNVector3(0, 2.4, 8.5)
-        cameraNode.look(at: SCNVector3(0, 0, 0))
-        scene.rootNode.addChildNode(cameraNode)
-
-        let ambient = SCNNode()
-        let ambientLight = SCNLight()
-        ambientLight.type = .ambient
-        ambientLight.intensity = 520
-        ambient.light = ambientLight
-        scene.rootNode.addChildNode(ambient)
-
-        let key = SCNNode()
-        let keyLight = SCNLight()
-        keyLight.type = .omni
-        keyLight.intensity = 1_000
-        keyLight.color = UIColor.white
-        key.position = SCNVector3(4, 7, 6)
-        key.light = keyLight
-        scene.rootNode.addChildNode(key)
-
-        let fill = SCNNode()
-        let fillLight = SCNLight()
-        fillLight.type = .directional
-        fillLight.intensity = 260
-        fillLight.color = UIColor(red: 0.72, green: 0.78, blue: 0.88, alpha: 1)
-        fill.position = SCNVector3(-5, 3, -4)
-        fill.light = fillLight
-        scene.rootNode.addChildNode(fill)
+    private func enginePrimitive(for kind: PrimitiveKind) -> EnginePrimitive {
+        EnginePrimitive(kind)
     }
 
-    private func geometry(for kind: PrimitiveKind) -> SCNGeometry {
-        switch kind {
-        case .box:
-            SCNBox(width: 1.6, height: 1.6, length: 1.6, chamferRadius: 0.025)
-        case .sphere:
-            SCNSphere(radius: 0.9)
-        case .cone:
-            SCNCone(topRadius: 0, bottomRadius: 0.9, height: 1.8)
+    private func engineMesh(for kind: PrimitiveKind) -> EngineMeshData? {
+        if let cached = meshCache[kind] {
+            return cached
+        }
+        guard let engine,
+              let mesh = engine.primitiveBuffers(enginePrimitive(for: kind)) else {
+            return nil
+        }
+        meshCache[kind] = mesh
+        return mesh
+    }
+
+    private func syncEngineMirror() {
+        guard let engine else { return }
+        for (id, engineID) in engineObjectIDs where !objects.contains(where: { $0.id == id }) {
+            engine.removeObject(engineID)
+            engineObjectIDs.removeValue(forKey: id)
+        }
+        for object in objects where engineObjectIDs[object.id] == nil {
+            if let engineID = engine.addPrimitive(enginePrimitive(for: object.kind), name: object.name) {
+                engineObjectIDs[object.id] = engineID
+            }
         }
     }
 
-    private func makeNode(for object: SceneObject) -> SCNNode {
-        let geometry = geometry(for: object.kind)
-        let material = SCNMaterial()
-        material.diffuse.contents = UIColor(red: 0.84, green: 0.74, blue: 0.54, alpha: 1)
-        material.metalness.contents = 0.22
-        material.roughness.contents = 0.3
-        material.lightingModel = .physicallyBased
-        geometry.materials = [material]
+    private func resetEngineMirror() {
+        engine?.reset()
+        engineObjectIDs.removeAll()
+    }
 
-        let node = SCNNode(geometry: geometry)
-        node.name = object.id.uuidString
-        node.position = SCNVector3(object.position.x, object.position.y, object.position.z)
-        node.eulerAngles = SCNVector3(
-            object.rotation.x * .pi / 180,
-            object.rotation.y * .pi / 180,
-            object.rotation.z * .pi / 180
-        )
-        node.scale = SCNVector3(object.scale.x, object.scale.y, object.scale.z)
-        node.castsShadow = true
-        return node
+    private func rebuildRenderObjects() {
+        var items: [RenderObjectState] = []
+        items.reserveCapacity(objects.count)
+        for object in objects {
+            guard let mesh = engineMesh(for: object.kind) else { continue }
+            items.append(RenderObjectState(
+                id: object.id,
+                modelMatrix: StudioMath.modelMatrix(
+                    position: SIMD3(object.position.x, object.position.y, object.position.z),
+                    rotationDegrees: SIMD3(object.rotation.x, object.rotation.y, object.rotation.z),
+                    scale: SIMD3(object.scale.x, object.scale.y, object.scale.z)
+                ),
+                kind: object.kind,
+                color: SIMD4<Float>(210.0 / 255.0, 211.0 / 255.0, 216.0 / 255.0, 1),
+                mesh: mesh
+            ))
+        }
+        renderObjects = items
     }
 
     private func registerUndoSnapshot() {
@@ -359,17 +355,11 @@ final class WorkspaceScene: ObservableObject {
         canRedo = !redoStack.isEmpty
     }
 
-    private func rebuildScene() {
-        for node in nodes.values {
-            node.removeFromParentNode()
-        }
-        nodes.removeAll(keepingCapacity: true)
-
-        for object in objects {
-            let node = makeNode(for: object)
-            scene.rootNode.addChildNode(node)
-            nodes[object.id] = node
-        }
+    private func refreshScene() {
+        syncEngineMirror()
+        rebuildRenderObjects()
+        updateHistoryAvailability()
+        scheduleAutosave()
     }
 
     private func apply(_ project: TriomeshProject, registerUndo: Bool) {
@@ -381,9 +371,8 @@ final class WorkspaceScene: ObservableObject {
             objects.contains(where: { $0.id == id }) ? id : nil
         } ?? objects.last?.id
         nextObjectID = objects.count + 1
-        rebuildScene()
-        updateHistoryAvailability()
-        scheduleAutosave()
+        resetEngineMirror()
+        refreshScene()
     }
 
     func currentProject() -> TriomeshProject {
@@ -410,26 +399,23 @@ final class WorkspaceScene: ObservableObject {
         }
 
         let id = UUID()
-        let column = Float((objects.count % 3) - 1)
-        let row = Float(objects.count / 3)
+        let placementIndex = max(0, objects.count - 1)
+        let column = objects.isEmpty ? 0 : Float((placementIndex % 3) - 1)
+        let row = objects.isEmpty ? 0 : Float(placementIndex / 3)
         let object = SceneObject(
             id: id,
             name: "\(kind.title) \(nextObjectID)",
             kind: kind,
             position: Vector3Value(x: column * 2, y: row * 2, z: 0)
         )
-        let node = makeNode(for: object)
-        scene.rootNode.addChildNode(node)
-        nodes[id] = node
         objects.append(object)
         selectedID = id
         nextObjectID += 1
-        updateHistoryAvailability()
-        scheduleAutosave()
+        refreshScene()
     }
 
     func select(_ id: UUID) {
-        guard nodes[id] != nil, selectedID != id else { return }
+        guard objects.contains(where: { $0.id == id }), selectedID != id else { return }
         selectedID = id
         scheduleAutosave()
     }
@@ -454,25 +440,18 @@ final class WorkspaceScene: ObservableObject {
         copy.id = UUID()
         copy.name = String((source.name + " Copy").prefix(128))
         copy.position.x += 1
-        let node = makeNode(for: copy)
-        scene.rootNode.addChildNode(node)
-        nodes[copy.id] = node
         objects.append(copy)
         selectedID = copy.id
         nextObjectID += 1
-        updateHistoryAvailability()
-        scheduleAutosave()
+        refreshScene()
     }
 
     func deleteSelected() {
-        guard let id = selectedID, let node = nodes[id] else { return }
+        guard let id = selectedID else { return }
         registerUndoSnapshot()
-        nodes.removeValue(forKey: id)
-        node.removeFromParentNode()
         objects.removeAll { $0.id == id }
         selectedID = objects.last?.id
-        updateHistoryAvailability()
-        scheduleAutosave()
+        refreshScene()
     }
 
     func transformValue(id: UUID, channel: TransformChannel, axis: Int) -> Float {
@@ -497,30 +476,23 @@ final class WorkspaceScene: ObservableObject {
 
     func setTransform(id: UUID, channel: TransformChannel, axis: Int, value: Float) {
         guard value.isFinite,
-              let index = objects.firstIndex(where: { $0.id == id }),
-              let node = nodes[id] else { return }
+              let index = objects.firstIndex(where: { $0.id == id }) else { return }
 
         switch channel {
         case .position:
             objects[index].position.set(value, at: axis)
-            node.position = SCNVector3(
-                objects[index].position.x,
-                objects[index].position.y,
-                objects[index].position.z
-            )
         case .rotation:
             objects[index].rotation.set(value, at: axis)
-            node.eulerAngles = SCNVector3(
-                objects[index].rotation.x * .pi / 180,
-                objects[index].rotation.y * .pi / 180,
-                objects[index].rotation.z * .pi / 180
-            )
         case .scale:
             objects[index].scale.set(max(0.1, min(value, 5)), at: axis)
-            node.scale = SCNVector3(
-                objects[index].scale.x,
-                objects[index].scale.y,
-                objects[index].scale.z
+        }
+
+        let updated = objects[index]
+        if let renderIndex = renderObjects.firstIndex(where: { $0.id == id }) {
+            renderObjects[renderIndex].modelMatrix = StudioMath.modelMatrix(
+                position: SIMD3(updated.position.x, updated.position.y, updated.position.z),
+                rotationDegrees: SIMD3(updated.rotation.x, updated.rotation.y, updated.rotation.z),
+                scale: SIMD3(updated.scale.x, updated.scale.y, updated.scale.z)
             )
         }
     }
@@ -541,14 +513,13 @@ final class WorkspaceScene: ObservableObject {
         objects = snapshot.objects
         selectedID = snapshot.selectedID
         nextObjectID = objects.count + 1
-        rebuildScene()
-        updateHistoryAvailability()
-        scheduleAutosave()
+        resetEngineMirror()
+        refreshScene()
     }
 
     func resetCamera() {
-        cameraNode.position = SCNVector3(0, 2.4, 8.5)
-        cameraNode.look(at: SCNVector3(0, 0, 0))
+        camera.reset()
+        cameraRevision += 1
     }
 
     private func loadAutosave() -> TriomeshProject? {
@@ -625,7 +596,7 @@ struct ContentView: View {
             footer
         }
         .padding(14)
-        .background(StudioPalette.background.ignoresSafeArea())
+        .background(StudioPalette.chromeTop.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
@@ -638,7 +609,7 @@ struct ContentView: View {
         .sheet(isPresented: $inspectorPresented) {
             inspector
                 .padding(14)
-                .background(StudioPalette.background.ignoresSafeArea())
+                .background(StudioPalette.chromeTop.ignoresSafeArea())
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -675,11 +646,11 @@ struct ContentView: View {
                 Text("TRIOMESH")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .tracking(0.7)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(StudioPalette.textPrimary)
                 Text("IOS · 3D MODELING STUDIO")
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .tracking(1.15)
-                    .foregroundStyle(StudioPalette.accent)
+                    .foregroundStyle(StudioPalette.textBody)
             }
 
             Spacer(minLength: 4)
@@ -689,6 +660,7 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "arrow.uturn.backward")
                     .frame(width: 38, height: 38)
+                    .foregroundStyle(workspace.canUndo ? StudioPalette.textBody : StudioPalette.disabled)
                     .background(StudioPalette.panel, in: RoundedRectangle(cornerRadius: 10))
             }
             .disabled(!workspace.canUndo)
@@ -699,6 +671,7 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "arrow.uturn.forward")
                     .frame(width: 38, height: 38)
+                    .foregroundStyle(workspace.canRedo ? StudioPalette.textBody : StudioPalette.disabled)
                     .background(StudioPalette.panel, in: RoundedRectangle(cornerRadius: 10))
             }
             .disabled(!workspace.canRedo)
@@ -747,18 +720,14 @@ struct ContentView: View {
 
     private var viewportColumn: some View {
         VStack(spacing: 10) {
-            SceneView(
-                scene: workspace.scene,
-                pointOfView: workspace.cameraNode,
-                options: [.allowsCameraControl]
-            )
-            .background(StudioPalette.panel)
+            MetalViewportView(workspace: workspace)
+            .background(StudioPalette.viewport)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(alignment: .topLeading) {
                 Text("PERSPECTIVE")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .tracking(1)
-                    .foregroundStyle(StudioPalette.secondary)
+                    .foregroundStyle(StudioPalette.textSecondary)
                     .padding(12)
                     .allowsHitTesting(false)
             }
@@ -766,7 +735,7 @@ struct ContentView: View {
                 Text("DRAG TO ORBIT  ·  PINCH TO ZOOM")
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .tracking(0.8)
-                    .foregroundStyle(StudioPalette.secondary)
+                    .foregroundStyle(StudioPalette.textSecondary)
                     .padding(.bottom, 12)
                     .allowsHitTesting(false)
             }
@@ -787,7 +756,7 @@ struct ContentView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
-                        .foregroundStyle(StudioPalette.background)
+                        .foregroundStyle(StudioPalette.textPrimary)
                         .background(StudioPalette.accent, in: RoundedRectangle(cornerRadius: 9))
                 }
                 .accessibilityLabel("Add \(kind.title)")
@@ -802,6 +771,8 @@ struct ContentView: View {
             }
             .accessibilityLabel("Reset camera")
         }
+        .padding(8)
+        .background(StudioPalette.chromeBottom, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var hierarchy: some View {
@@ -820,11 +791,11 @@ struct ContentView: View {
                                 Spacer(minLength: 0)
                             }
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.secondary)
+                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.textSecondary)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 10)
                             .background(
-                                workspace.selectedID == item.id ? StudioPalette.active.opacity(0.28) : Color.clear,
+                                workspace.selectedID == item.id ? StudioPalette.pressed.opacity(0.28) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 7)
                             )
                         }
@@ -844,7 +815,7 @@ struct ContentView: View {
             if let item = workspace.selectedObject {
                 Text("NAME")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(StudioPalette.secondary)
+                    .foregroundStyle(StudioPalette.textSecondary)
 
                 TextField(
                     "Object name",
@@ -862,22 +833,24 @@ struct ContentView: View {
                 )
                 .font(.system(size: 12))
                 .textFieldStyle(.roundedBorder)
+                .tint(StudioPalette.accent)
+                .background(StudioPalette.input, in: RoundedRectangle(cornerRadius: 7))
 
                 HStack {
                     Text("TYPE")
                     Spacer()
                     Text(item.kind.title.uppercased())
-                        .foregroundStyle(StudioPalette.accent)
+                        .foregroundStyle(StudioPalette.textBody)
                 }
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
 
-                Divider().overlay(StudioPalette.secondary.opacity(0.25))
+                Divider().overlay(StudioPalette.divider)
 
                 ForEach(TransformChannel.allCases) { channel in
                     transformControls(for: item, channel: channel)
                 }
 
-                Divider().overlay(StudioPalette.secondary.opacity(0.25))
+                Divider().overlay(StudioPalette.divider)
 
                 HStack(spacing: 8) {
                     Button(action: workspace.duplicateSelected) {
@@ -915,13 +888,13 @@ struct ContentView: View {
             Text(channel.rawValue)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                 .tracking(0.8)
-                .foregroundStyle(StudioPalette.secondary)
+                .foregroundStyle(StudioPalette.textSecondary)
 
             ForEach(0..<3, id: \.self) { axis in
                 HStack(spacing: 8) {
                     Text(["X", "Y", "Z"][axis])
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(StudioPalette.secondary)
+                        .foregroundStyle(StudioPalette.textSecondary)
                         .frame(width: 12)
 
                     Slider(
@@ -942,7 +915,7 @@ struct ContentView: View {
                             }
                         }
                     )
-                    .tint(StudioPalette.active)
+                    .tint(StudioPalette.accent)
 
                     let value = Double(workspace.transformValue(id: item.id, channel: channel, axis: axis))
                     Text((channel == .rotation ? String(format: "%.0f", value) : String(format: "%.2f", value)) + channel.suffix)
@@ -965,11 +938,11 @@ struct ContentView: View {
                         Label(item.name, systemImage: item.kind.symbol)
                             .font(.system(size: 10, weight: .semibold))
                             .lineLimit(1)
-                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.secondary)
+                            .foregroundStyle(workspace.selectedID == item.id ? .white : StudioPalette.textSecondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
                             .background(
-                                workspace.selectedID == item.id ? StudioPalette.active.opacity(0.3) : StudioPalette.panel,
+                                workspace.selectedID == item.id ? StudioPalette.pressed.opacity(0.3) : StudioPalette.panel,
                                 in: Capsule()
                             )
                     }
@@ -982,17 +955,23 @@ struct ContentView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(workspace.autosaveError == nil ? StudioPalette.active : .red)
+                .fill(workspace.autosaveError == nil ? StudioPalette.success : StudioPalette.error)
                 .frame(width: 6, height: 6)
             Text(workspace.autosaveError == nil
                  ? (workspace.lastSavedAt == nil ? "LOCAL AUTOSAVE READY" : "SAVED LOCALLY")
                  : "AUTOSAVE ERROR")
             Spacer()
+            Text(workspace.isEngineReady ? "NATIVE ENGINE" : "ENGINE OFFLINE")
+                .foregroundStyle(workspace.isEngineReady ? StudioPalette.textSecondary : StudioPalette.error)
+            Text("·")
             Text("\(workspace.objects.count) OBJECT\(workspace.objects.count == 1 ? "" : "S")")
         }
         .font(.system(size: 9, weight: .medium, design: .monospaced))
         .tracking(0.7)
-        .foregroundStyle(StudioPalette.secondary)
+        .foregroundStyle(StudioPalette.textBody)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(StudioPalette.chromeBottom, in: RoundedRectangle(cornerRadius: 9))
     }
 
     private func panelHeading(_ title: String, detail: String) -> some View {
@@ -1003,7 +982,7 @@ struct ContentView: View {
             Spacer(minLength: 4)
             Text(detail)
                 .font(.system(size: 8, weight: .medium, design: .monospaced))
-                .foregroundStyle(StudioPalette.secondary)
+                .foregroundStyle(StudioPalette.textSecondary)
         }
         .foregroundStyle(.white)
     }

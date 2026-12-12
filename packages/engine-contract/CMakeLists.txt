@@ -26,6 +26,11 @@ if(TRIOMESH_BUILD_TESTS)
     target_compile_features(triomesh_engine_contract_tests PRIVATE cxx_std_17)
     add_test(NAME triomesh_engine_contract COMMAND triomesh_engine_contract_tests)
 
+    add_executable(triomesh_engine_mesh_tests tests/engine-mesh.test.cpp)
+    target_link_libraries(triomesh_engine_mesh_tests PRIVATE triomesh_engine Threads::Threads)
+    target_compile_features(triomesh_engine_mesh_tests PRIVATE cxx_std_17)
+    add_test(NAME triomesh_engine_mesh COMMAND triomesh_engine_mesh_tests)
+
     add_executable(triomesh_engine_c_abi_tests tests/engine-header-c-abi.c)
     target_link_libraries(triomesh_engine_c_abi_tests PRIVATE triomesh_engine)
     set_target_properties(triomesh_engine_c_abi_tests PROPERTIES LINKER_LANGUAGE CXX)

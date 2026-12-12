@@ -5,7 +5,7 @@ Professional 3D modeling, sculpting, animation, simulation, and rendering softwa
 ## Three independent applications
 
 - **Android:** native Kotlin + Jetpack Compose application in `apps/android`.
-- **iOS / iPadOS:** native Swift + SwiftUI application in `apps/ios`.
+- **iOS / iPadOS:** native Swift + SwiftUI application in `apps/ios` with a MetalKit viewport backed by the native engine.
 - **Desktop:** independent Electron desktop shell in `apps/desktop`, hosting the root Vite/React/Three.js studio during migration.
 
 Android and iOS are separate native app targets. They do not share an Expo app, UI, navigation, or platform lifecycle. Desktop has a separate shell and desktop-specific workflows. The old Expo project remains isolated under `apps/mobile` as an optional migration/development bridge only; it is not used by platform CI and is not a release target.
@@ -18,7 +18,7 @@ Only platform-neutral contracts and domain logic are shared. Each app owns its i
 - Project format v1 schema draft: `packages/engine-contract/project-format.schema.json`.
 - Full architecture and migration gates: [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md).
 
-The TypeScript mesh engine remains the current reference implementation. The authoritative native geometry engine and platform bindings are not yet implemented.
+The C++17 native engine now generates validated mesh vertex/index buffers exposed through the C ABI, and the iOS app renders those engine-generated buffers with a custom MetalKit renderer. The TypeScript mesh engine remains the desktop/web reference implementation; deterministic native modeling operations and Android/desktop bindings are still future work.
 
 ## Platform build entry points
 

@@ -25,7 +25,7 @@ The existing TypeScript mesh engine remains the behavior reference until native 
 
 ## iOS Apple framework strategy
 
-- **Metal/MetalKit:** production viewport, command scheduling, render passes, GPU buffers, custom shaders, picking, and compute operations. SceneKit is transitional only.
+- **Metal/MetalKit:** production viewport, command scheduling, render passes, GPU buffers, custom shaders, picking, and compute operations. The iOS app now renders through a custom MetalKit renderer that consumes engine-generated mesh snapshots.
 - **Model I/O:** import/export and conversion of mesh buffers, normals, tangents, materials, and supported asset formats.
 - **USD/USDZ:** project interchange and Apple ecosystem delivery. Keep the TRIOMESH project format authoritative; USD is an interchange representation, not a replacement for edit history or native modeling semantics.
 - **PencilKit/UIKit input:** use PencilKit where a 2D canvas or stroke capture is appropriate; use UIKit Pencil interaction APIs for pressure/tilt and low-latency sculpt tools rather than forcing a 2D canvas abstraction onto the 3D viewport.
